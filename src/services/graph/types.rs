@@ -42,11 +42,9 @@ impl Interner {
     }
 }
 
-/// A `require` from one module to another.
 #[derive(Debug, Clone)]
 pub struct Edge {
     pub to: usize,
-    /// 1-based line of the `require`, when known.
     pub line: Option<usize>,
 }
 
@@ -76,7 +74,6 @@ impl DepGraph {
         self.edges[from].push(Edge { to, line });
     }
 
-    /// The line of the first require from `from` to `to`.
     pub fn edge_line(&self, from: usize, to: usize) -> Option<usize> {
         self.neighbors(from)
             .iter()
@@ -113,7 +110,6 @@ pub struct RuleViolation {
     pub from_layer: String,
     pub to_layer: String,
     pub reason: Option<String>,
-    /// Line of the offending require in `from_module`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<usize>,
 }
@@ -140,7 +136,6 @@ pub struct CheckResult {
 }
 
 impl CheckResult {
-    /// Cycles and violations fail a check; unused modules are only warnings.
     pub fn passes(&self) -> bool {
         self.cycles.is_empty()
             && self.rule_violations.is_empty()

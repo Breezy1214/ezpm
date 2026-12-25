@@ -11,8 +11,7 @@ use crate::config;
 use crate::diagnostics::Diagnostic;
 use crate::services::{require_fixer::is_lua_file, rojo_project::RojoProjectSettings, sourcemap};
 
-/// Agent Stop hook: checks the Luau files changed in git and hands every new error back to the
-/// agent as its next prompt. Never fails the agent: problems running the checks are ignored.
+/// Ignores problems running the checks, so the hook never fails the agent.
 pub fn stop(format: HookFormat) -> Result<()> {
     let mut input = String::new();
     let _ = std::io::stdin().read_to_string(&mut input);
@@ -67,8 +66,7 @@ pub fn stop(format: HookFormat) -> Result<()> {
     Ok(())
 }
 
-/// What makes an error the same one across turns: everything but its line, which moves when
-/// the agent edits code above it.
+/// Leaves out the line, which moves when the agent edits code above it.
 fn seen_key(diagnostic: &Diagnostic) -> String {
     format!(
         "{}\t{}\t{}",
@@ -102,7 +100,6 @@ fn git(args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Luau files modified since HEAD or untracked, relative to the current directory.
 fn changed_lua_files() -> Vec<String> {
     let modified = git(&[
         "diff",
@@ -126,8 +123,6 @@ fn changed_lua_files() -> Vec<String> {
     files
 }
 
-/// Every error `check` and `fix-requires --check` report about `files`. Both share one Rojo
-/// sourcemap.
 fn errors_in(files: &[String]) -> Vec<Diagnostic> {
     let config = match config::load_config() {
         Ok((config, _warnings)) => config,

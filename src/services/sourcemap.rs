@@ -55,10 +55,8 @@ struct SourcemapNode {
     children: Vec<SourcemapNode>,
 }
 
-/// Where a file lands in the game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placement {
-    /// Dotted instance path, such as `ReplicatedStorage.Shared.Signal`.
     pub instance_path: String,
     pub class_name: String,
 }
@@ -101,7 +99,6 @@ impl SourcemapIndex {
             .map(String::as_str)
     }
 
-    /// The instance a file becomes, for any file Rojo reads (scripts, models, JSON, meta files).
     pub fn placement(&self, source_path: &Path) -> Option<&Placement> {
         self.placements.get(&normalize_source_path(source_path))
     }
@@ -170,8 +167,7 @@ impl SourcemapIndex {
             .filter(|path| is_lua_file(path))
             .collect::<Vec<_>>();
 
-        // Vendored Wally sources are resolvable modules but are never rewritten:
-        // edits there would be lost on the next `wally install`.
+        // Edits to vendored Wally sources would be lost on the next `wally install`.
         if matches!(
             node.class_name.as_str(),
             "ModuleScript" | "Script" | "LocalScript"

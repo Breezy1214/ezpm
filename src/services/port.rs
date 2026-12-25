@@ -146,8 +146,7 @@ fn terminate(owner: &PortOwner, _force: bool) -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("could not stop {}: {}", owner, e))
 }
 
-/// A failed signal is only an error if the port stays busy: the owner may already have
-/// exited since it was looked up.
+/// A failed signal only matters if the port stays busy: the owner may have just exited.
 pub fn kill_owners(owners: &[PortOwner], port: u16) -> anyhow::Result<()> {
     let mut first_error = None;
     for owner in owners {

@@ -30,8 +30,6 @@ After you add, move, rename or delete Luau files, or change their requires, run 
 <!-- /ezpm -->
 "#;
 
-/// `AGENTS.md` with ezpm's rules block added, or an outdated block replaced in place.
-/// `None` when the file already holds the current block.
 pub fn upsert_rules(existing: Option<&str>) -> Option<String> {
     let Some(existing) = existing else {
         return Some(RULES_BLOCK.to_string());
@@ -56,8 +54,6 @@ pub fn upsert_rules(existing: Option<&str>) -> Option<String> {
     (updated != existing).then_some(updated)
 }
 
-/// `CLAUDE.md` with an `@AGENTS.md` import, so Claude Code reads the rules.
-/// `None` when it already imports them.
 pub fn with_claude_import(existing: Option<&str>) -> Option<String> {
     match existing {
         Some(text) if text.lines().any(|line| line.trim() == "@AGENTS.md") => None,
@@ -69,8 +65,6 @@ pub fn with_claude_import(existing: Option<&str>) -> Option<String> {
     }
 }
 
-/// `.claude/settings.json` with `ezpm hook stop` registered as a Stop hook, keeping every other
-/// setting. `None` when it is already registered.
 pub fn with_claude_stop_hook(existing: Option<&str>) -> Result<Option<String>> {
     let mut settings: Value = match existing {
         Some(text) if !text.trim().is_empty() => {

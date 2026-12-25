@@ -72,9 +72,7 @@ pub fn generate_rojo_project(
         .collect::<Vec<_>>();
     source_aliases.sort_by_key(|(name, ..)| *name);
 
-    // An alias nested inside another (Components inside Shared) would map the same files
-    // twice, which Rojo's sourcemap reports and the require fixer rejects. The outer
-    // mapping already places those files; the inner alias still resolves through it.
+    // Mapping a nested alias too would list its files twice, which the require fixer rejects.
     let mut seen = HashSet::new();
     source_aliases.retain(|(_, _, dir)| seen.insert(dir.clone()));
     for (name, path, dir) in &source_aliases {

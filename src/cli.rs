@@ -1,6 +1,5 @@
 use clap::{Parser, Subcommand, ValueEnum};
 
-/// Color output control — maps to output::ColorChoice at startup.
 #[derive(Debug, Clone, Copy, ValueEnum, Default)]
 pub enum ColorArg {
     /// Auto-detect based on TTY, NO_COLOR, FORCE_COLOR, and CI env vars (default).

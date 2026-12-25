@@ -52,7 +52,6 @@ impl ProcessManager {
     pub async fn spawn(&mut self, name: &str, cmd: &str, args: &[&str]) -> Result<()> {
         self.kill(name).await;
 
-        // In JSON mode the child's output is forwarded as events so stdout stays valid JSON.
         let forward = output::is_json();
         let (stdin, stdout, stderr) = if forward {
             (Stdio::null(), Stdio::piped(), Stdio::piped())
@@ -128,8 +127,7 @@ async fn forward_lines(
     reader: impl tokio::io::AsyncRead + Unpin,
 ) {
     use tokio::io::AsyncBufReadExt;
-    // Read bytes, not `lines()`: that stops at the first invalid UTF-8, and Rojo would then fail
-    // writing to a closed pipe.
+    // Not `lines()`: it stops at invalid UTF-8, and Rojo would then write to a closed pipe.
     let mut reader = tokio::io::BufReader::new(reader);
     let mut buffer = Vec::new();
     loop {

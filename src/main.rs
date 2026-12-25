@@ -47,7 +47,6 @@ fn print_update_notice(notice: &str) {
     output::notice(notice);
 }
 
-/// Parses the command line. Under `--json` a bad command line is a JSON error document too.
 fn parse_cli() -> Cli {
     let error = match Cli::try_parse() {
         Ok(cli) => return cli,
@@ -280,8 +279,6 @@ fn run_command(
     }
 }
 
-/// Prints a failed command's error (as text, or as a JSON error document) and returns the exit
-/// code: 0 done, 1 project or tool errors, 2 bad usage, 130 interrupted.
 fn report_result(result: anyhow::Result<()>) -> i32 {
     let Err(error) = result else {
         return 0;

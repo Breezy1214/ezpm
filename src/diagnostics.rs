@@ -157,7 +157,6 @@ impl Diagnostic {
         self.severity == Severity::Error
     }
 
-    /// `file - severity: message (code)`, with `file:line` when the line is known.
     pub fn render(&self, severity: &str) -> String {
         let prefix = self
             .file
@@ -168,7 +167,6 @@ impl Diagnostic {
     }
 }
 
-/// `file:line`, or `file` when the line is unknown.
 pub fn location(file: &str, line: Option<usize>) -> String {
     match line {
         Some(line) => format!("{file}:{line}"),
@@ -176,8 +174,6 @@ pub fn location(file: &str, line: Option<usize>) -> String {
     }
 }
 
-/// Prints each diagnostic as `file:line - severity: message (code)` on stderr, and as a GitHub
-/// workflow command when running under GitHub Actions. Prints nothing in JSON mode.
 pub fn report(diagnostics: &[Diagnostic]) {
     if output::is_json() {
         return;
@@ -203,7 +199,6 @@ pub fn report(diagnostics: &[Diagnostic]) {
     annotate(diagnostics);
 }
 
-/// Writes GitHub Actions workflow commands so diagnostics show on the pull request's files.
 pub fn annotate(diagnostics: &[Diagnostic]) {
     if output::is_json() || std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true") {
         return;
@@ -234,8 +229,7 @@ fn workflow_command(diagnostic: &Diagnostic) -> String {
     )
 }
 
-/// GitHub resolves annotation paths against `GITHUB_WORKSPACE`, so a project in a subfolder of
-/// the repository needs that folder in front of its project-relative paths.
+// GitHub resolves annotation paths against `GITHUB_WORKSPACE`, not the project's folder.
 fn workspace_path(file: &str) -> String {
     let prefix = std::env::var_os("GITHUB_WORKSPACE").and_then(|workspace| {
         let workspace = std::fs::canonicalize(workspace).ok()?;
@@ -261,11 +255,10 @@ fn escape_property(value: &str) -> String {
     escape_data(value).replace(':', "%3A").replace(',', "%2C")
 }
 
-/// The candidate closest to `input`, when it is close enough to be a likely typo.
 pub fn closest<'a>(input: &str, candidates: &[&'a str]) -> Option<&'a str> {
     let input = input.to_ascii_lowercase();
     let length = input.chars().count();
-    // One edit for very short keys, so `id` doesn't become `to`; a transposition otherwise.
+    // One edit for very short keys, so `id` doesn't become `to`.
     let max_distance = if length <= 3 { 1 } else { (length / 3).max(2) };
     candidates
         .iter()

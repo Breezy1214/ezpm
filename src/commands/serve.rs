@@ -168,7 +168,6 @@ fn sync_toolchain_versions(project_dir: &Path) -> anyhow::Result<()> {
     }
 }
 
-/// One `serve --json` event; text mode prints its own lines instead.
 async fn run_fix_requires(context: &require_fixer::FixContext) -> bool {
     let context = context.clone();
     let result =
@@ -354,8 +353,7 @@ fn detected_renames(changes: &[FileChange]) -> Vec<(PathBuf, PathBuf)> {
             _ => None,
         },
     )
-    // Unrelated delete+create pairs must not trigger project-wide require rewrites;
-    // genuine renames are found by content in `infer_module_moves`.
+    // Unrelated delete+create pairs must not trigger project-wide require rewrites.
     .filter(same_name);
     let dir_move = || {
         paired_rename(
@@ -621,7 +619,7 @@ enum StopSignal {
 }
 
 impl StopSignal {
-    /// The shell convention: 128 + the signal number.
+    /// 128 + the signal number.
     fn exit_code(&self) -> i32 {
         match self {
             StopSignal::Interrupt => 130,
@@ -831,8 +829,7 @@ pub async fn run(config: Option<EzpmConfig>, cli_port: Option<u16>) -> anyhow::R
 
     loop {
         tokio::select! {
-            // On Windows Rojo shares the console and dies from the same Ctrl-C; checking
-            // the stop signal first keeps that exit from being treated as a crash.
+            // First, because on Windows the same Ctrl-C kills Rojo, which would look like a crash.
             biased;
             signal = &mut stop_signal => {
                 output::info(match signal {
@@ -846,8 +843,7 @@ pub async fn run(config: Option<EzpmConfig>, cli_port: Option<u16>) -> anyhow::R
                 match event {
                     Some(WatchEvent::Changes(mut changes)) => {
                         let topology_changed = changes_project_topology(&changes);
-                        // Captured before the config/project branches below can replace the
-                        // context, so renames are resolved against the pre-batch sourcemap.
+                        // The branches below can replace the context; renames need the pre-batch sourcemap.
                         let previous_fix_ctx = topology_changed.then(|| fix_ctx.clone());
                         let current_snapshot = topology_changed
                             .then(|| snapshot_modules(&require_fixer::lua_files(&src_path)));

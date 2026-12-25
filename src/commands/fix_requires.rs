@@ -17,11 +17,8 @@ use crate::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// Rewrite the requires.
     Write,
-    /// List the rewrites, write nothing.
     DryRun,
-    /// List the rewrites as errors and exit 1 if there are any (for CI).
     Check,
 }
 
@@ -97,7 +94,6 @@ pub fn run(config: &EzpmConfig, mode: Mode, paths: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// What `fix-requires --check` reports about `paths` (everything when empty), printing nothing.
 pub fn check_diagnostics(
     config: &EzpmConfig,
     project_dir: &Path,
@@ -113,8 +109,6 @@ fn fix_context(config: &EzpmConfig, project_dir: &Path, index: SourcemapIndex) -
     FixContext::new(project_dir, &config.src_dir(), &aliases, index)
 }
 
-/// The plan, which of its changes are about `paths`, and the problems to report: ambiguities
-/// always, and each rewrite as an error in `--check` mode.
 struct Review {
     plan: FixPlan,
     selected: Vec<usize>,
