@@ -2,8 +2,8 @@
 # For more information, see https://github.com/rojo-rbx/rokit
 
 [tools]
-wally-package-types = "JohnnyMorganz/wally-package-types@1.6.2"
+wally-package-types = "JohnnyMorganz/wally-package-types@1.7.0"
 wally = "UpliftGames/wally@0.3.2"
-rojo = "rojo-rbx/rojo@7.7.0"
-selene = "Kampfkarren/selene@0.31.0"
-stylua = "JohnnyMorganz/StyLua@2.5.2"
+rojo = "rojo-rbx/rojo@7.8.1"
+selene = "Kampfkarren/selene@0.33.0"
+stylua = "JohnnyMorganz/StyLua@2.7.0"
