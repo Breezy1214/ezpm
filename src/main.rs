@@ -4,9 +4,10 @@ use std::thread;
 use std::time::Duration;
 
 use ezpm::{
-    cli::{AliasCommands, Cli, ColorArg, Commands, HookCommands},
+    cli::{AliasCommands, Cli, ColorArg, Commands, HookCommands, ServeCommands},
     commands::{
-        alias, check, explain, fix_requires, hook, init, install, quality, rojo, serve, where_cmd,
+        alias, check, explain, fix_requires, hook, init, install, quality, rojo, serve,
+        serve_control, studio, where_cmd,
     },
     config,
     diagnostics::{self, Diagnostic},
@@ -77,7 +78,7 @@ fn main() {
         }));
         std::process::exit(2);
     }
-    let is_long_running_serve = matches!(&cli.command, Some(Commands::Serve { .. }));
+    let is_long_running_serve = matches!(&cli.command, Some(Commands::Serve { command: None, .. }));
     let is_interactive_menu = cli.command.is_none();
     let is_init = matches!(&cli.command, Some(Commands::Init { .. }));
     // The hook loads the config itself, from the agent's project, and must never fail the agent.
@@ -266,7 +267,22 @@ fn run_command(
             Some(AliasCommands::Sync) => alias::alias_sync(),
             None => alias::alias_menu(),
         },
-        Some(Commands::Serve { port }) => {
+        Some(Commands::Studio { place, file, wait }) => studio::run(
+            &loaded_config.unwrap_or_default(),
+            studio::StudioOptions { place, file, wait },
+        ),
+        Some(Commands::Serve {
+            command: Some(command),
+            ..
+        }) => match command {
+            ServeCommands::Start { port } => serve_control::start(port),
+            ServeCommands::Status => serve_control::status(),
+            ServeCommands::Stop => serve_control::stop(),
+        },
+        Some(Commands::Serve {
+            command: None,
+            port,
+        }) => {
             let rt = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()

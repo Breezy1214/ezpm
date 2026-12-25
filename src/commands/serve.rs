@@ -13,7 +13,9 @@ use crate::{
         process_manager::{ProcessEvent, ProcessManager},
         require_fixer::{self, is_lua_file},
         rojo_project::RojoProjectSettings,
-        selene, sourcemap, toolchain,
+        selene,
+        serve_state::Reporter,
+        sourcemap, toolchain,
     },
 };
 use anyhow::Context;
@@ -538,39 +540,40 @@ async fn handle_lua_file(
     }
 }
 
-async fn handle_process_event(
-    event: ProcessEvent,
+async fn spawn_rojo(pm: &mut ProcessManager, port: u16, project: &Path) -> anyhow::Result<()> {
+    let port = port.to_string();
+    let project = project.to_string_lossy();
+    pm.spawn("rojo", "rojo", &["serve", &project, "--port", &port])
+        .await
+}
+
+async fn handle_process_exit(
+    name: &str,
+    code: Option<i32>,
     pm: &mut ProcessManager,
     restart_count: &mut u32,
     port: u16,
     project: &Path,
 ) {
-    match event {
-        ProcessEvent::Exited { ref name, code } if name == "rojo" => {
-            if *restart_count < 1 {
-                output::warn(&format!(
-                    "Rojo exited unexpectedly (exit code {}) — restarting...",
-                    code.map_or_else(|| "none".to_string(), |code| code.to_string())
-                ));
-                output::event("rojoRestarted", json!({ "code": code }));
-                let port_str = port.to_string();
-                let project = project.to_string_lossy();
-                if let Err(e) = pm
-                    .spawn("rojo", "rojo", &["serve", &project, "--port", &port_str])
-                    .await
-                {
-                    output::error(&format!("Failed to restart Rojo: {}", e));
-                }
-                *restart_count += 1;
-            } else {
-                output::error("Rojo crashed again — not restarting. File watching continues.");
-                output::event("rojoCrashed", json!({ "code": code }));
-            }
-        }
-        ProcessEvent::Exited { name, code } => {
-            output::verbose_line(&format!("Process '{}' exited with code {:?}", name, code));
-        }
+    if name != "rojo" {
+        output::verbose_line(&format!("Process '{}' exited with code {:?}", name, code));
+        return;
     }
+    if *restart_count >= 1 {
+        output::error("Rojo crashed again — not restarting. File watching continues.");
+        output::event("rojoCrashed", json!({ "code": code }));
+        return;
+    }
+
+    output::warn(&format!(
+        "Rojo exited unexpectedly (exit code {}) — restarting...",
+        code.map_or_else(|| "none".to_string(), |code| code.to_string())
+    ));
+    output::event("rojoRestarted", json!({ "code": code }));
+    if let Err(e) = spawn_rojo(pm, port, project).await {
+        output::error(&format!("Failed to restart Rojo: {}", e));
+    }
+    *restart_count += 1;
 }
 
 fn watch_targets(
@@ -604,10 +607,7 @@ async fn restart_rojo(
     process_manager.kill("rojo").await;
     while process_rx.try_recv().is_ok() {}
 
-    let port = port.to_string();
-    let project = project.to_string_lossy();
-    process_manager
-        .spawn("rojo", "rojo", &["serve", &project, "--port", &port])
+    spawn_rojo(process_manager, port, project)
         .await
         .context("failed to restart Rojo")
 }
@@ -691,6 +691,9 @@ pub async fn run(config: Option<EzpmConfig>, cli_port: Option<u16>) -> anyhow::R
 
     let project_dir = std::env::current_dir().context("could not determine current directory")?;
     let src_path = project_dir.join(&src);
+
+    // Before the watcher starts, which would see `.ezpm/` appear.
+    let mut reporter = Reporter::new(&project_dir, port, rojo_settings.project.clone());
 
     prepare::prepare_project(&project_dir, &config)?;
 
@@ -776,12 +779,8 @@ pub async fn run(config: Option<EzpmConfig>, cli_port: Option<u16>) -> anyhow::R
     let (mut process_manager, mut process_rx) = {
         let pb = output::start_spinner("Starting Rojo...");
         let t0 = Instant::now();
-        let port_str = port.to_string();
-        let project = rojo_settings.project.to_string_lossy();
         let (mut pm, rx) = ProcessManager::new();
-        let result = pm
-            .spawn("rojo", "rojo", &["serve", &project, "--port", &port_str])
-            .await;
+        let result = spawn_rojo(&mut pm, port, &rojo_settings.project).await;
         pb.finish_and_clear();
         match result {
             Ok(()) => {
@@ -815,6 +814,7 @@ pub async fn run(config: Option<EzpmConfig>, cli_port: Option<u16>) -> anyhow::R
     output::info("Watching Rojo source files (.lua, .luau, init.meta.json, *.model.json)");
     output::info("Press Ctrl-C to stop");
     output::print_line("");
+    reporter.ready();
     output::event(
         "ready",
         json!({ "port": port, "project": rojo_settings.project }),
@@ -925,6 +925,7 @@ pub async fn run(config: Option<EzpmConfig>, cli_port: Option<u16>) -> anyhow::R
                                                     } else {
                                                         rojo_restart_count = 0;
                                                     }
+                                                    reporter.sync_sessions_ended();
                                                     rojo_settings = new_settings;
                                                     fix_ctx = new_fix_ctx;
                                                     module_index = fix_ctx.module_index();
@@ -977,6 +978,7 @@ pub async fn run(config: Option<EzpmConfig>, cli_port: Option<u16>) -> anyhow::R
                             } else {
                                 rojo_restart_count = 0;
                             }
+                            reporter.sync_sessions_ended();
                         }
 
                         let source_changes = changes
@@ -1030,15 +1032,21 @@ pub async fn run(config: Option<EzpmConfig>, cli_port: Option<u16>) -> anyhow::R
                 }
             }
             proc_event = process_rx.recv() => {
-                if let Some(evt) = proc_event {
-                    handle_process_event(
-                        evt,
-                        &mut process_manager,
-                        &mut rojo_restart_count,
-                        port,
-                        &rojo_settings.project,
-                    )
-                    .await;
+                match proc_event {
+                    Some(ProcessEvent::SyncSession { open }) => reporter.sync_session(open),
+                    Some(ProcessEvent::Exited { name, code }) => {
+                        reporter.sync_sessions_ended();
+                        handle_process_exit(
+                            &name,
+                            code,
+                            &mut process_manager,
+                            &mut rojo_restart_count,
+                            port,
+                            &rojo_settings.project,
+                        )
+                        .await;
+                    }
+                    None => {}
                 }
             }
         }
@@ -1046,6 +1054,7 @@ pub async fn run(config: Option<EzpmConfig>, cli_port: Option<u16>) -> anyhow::R
 
     process_manager.kill_all().await;
     drop(watcher);
+    drop(reporter);
 
     let reason = stopped_by
         .as_ref()

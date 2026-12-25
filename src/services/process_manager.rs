@@ -12,6 +12,7 @@ use crate::output;
 #[derive(Debug)]
 pub enum ProcessEvent {
     Exited { name: String, code: Option<i32> },
+    SyncSession { open: bool },
 }
 
 #[cfg(windows)]
@@ -26,6 +27,25 @@ pub(crate) fn taskkill_tree(pid: u32) -> Result<()> {
         String::from_utf8_lossy(&output.stderr).trim()
     );
     Ok(())
+}
+
+/// Rojo only logs sync sessions at debug level. An open connection to its port proves nothing:
+/// the plugin also asks an idle server for its name, and keeps the connection open.
+const ROJO_LOG: &str = "info,rbx_cookie=off,librojo::web::api=debug";
+
+fn sync_session_change(line: &str) -> Option<bool> {
+    if line.contains("WebSocket subscription established") {
+        return Some(true);
+    }
+    [
+        "WebSocket subscription closed by client",
+        "closing WebSocket subscription",
+        "WebSocket stream ended",
+        "WebSocket error",
+    ]
+    .iter()
+    .any(|closed| line.contains(closed))
+    .then_some(false)
 }
 
 struct ManagedProcess {
@@ -65,6 +85,9 @@ impl ProcessManager {
             .stdout(stdout)
             .stderr(stderr)
             .kill_on_drop(true);
+        if forward {
+            command.env("RUST_LOG", ROJO_LOG);
+        }
 
         #[cfg(unix)]
         command.process_group(0);
@@ -72,10 +95,20 @@ impl ProcessManager {
         let mut child = command.spawn()?;
         if forward {
             if let Some(stdout) = child.stdout.take() {
-                tokio::spawn(forward_lines(name.to_string(), "stdout", stdout));
+                tokio::spawn(forward_lines(
+                    name.to_string(),
+                    "stdout",
+                    stdout,
+                    self.status_tx.clone(),
+                ));
             }
             if let Some(stderr) = child.stderr.take() {
-                tokio::spawn(forward_lines(name.to_string(), "stderr", stderr));
+                tokio::spawn(forward_lines(
+                    name.to_string(),
+                    "stderr",
+                    stderr,
+                    self.status_tx.clone(),
+                ));
             }
         }
         let pgid = child
@@ -125,6 +158,7 @@ async fn forward_lines(
     name: String,
     stream: &'static str,
     reader: impl tokio::io::AsyncRead + Unpin,
+    status_tx: mpsc::Sender<ProcessEvent>,
 ) {
     use tokio::io::AsyncBufReadExt;
     // Not `lines()`: it stops at invalid UTF-8, and Rojo would then write to a closed pipe.
@@ -137,7 +171,12 @@ async fn forward_lines(
             Ok(_) => {
                 let line = String::from_utf8_lossy(&buffer);
                 let line = line.trim_end_matches(['\n', '\r']);
-                output::event(&name, serde_json::json!({ "stream": stream, "line": line }));
+                if let Some(open) = sync_session_change(line) {
+                    let _ = status_tx.send(ProcessEvent::SyncSession { open }).await;
+                }
+                if !line.starts_with("[DEBUG") {
+                    output::event(&name, serde_json::json!({ "stream": stream, "line": line }));
+                }
             }
         }
     }
@@ -226,6 +265,29 @@ impl Drop for ProcessManager {
     }
 }
 
+#[cfg(test)]
+mod log_tests {
+    use super::sync_session_change;
+
+    #[test]
+    fn reads_sync_sessions_from_rojo_logs() {
+        let opened = "[DEBUG] WebSocket subscription established for session 5f1c";
+        assert_eq!(sync_session_change(opened), Some(true));
+        for closed in [
+            "[DEBUG] WebSocket subscription closed by client",
+            "[DEBUG] Message queue disconnected; closing WebSocket subscription",
+            "[DEBUG] WebSocket stream ended",
+            "[ERROR] WebSocket error: Connection reset without closing handshake",
+        ] {
+            assert_eq!(sync_session_change(closed), Some(false), "{closed}");
+        }
+        assert_eq!(
+            sync_session_change("[DEBUG] Sending batch of messages over WebSocket subscription"),
+            None
+        );
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -239,9 +301,10 @@ mod tests {
             .await
             .expect("exit must be reported")
             .expect("channel open");
-        let ProcessEvent::Exited { name, code } = event;
-        assert_eq!(name, "short");
-        assert_eq!(code, Some(3));
+        assert!(matches!(
+            event,
+            ProcessEvent::Exited { name, code: Some(3) } if name == "short"
+        ));
     }
 
     #[tokio::test]

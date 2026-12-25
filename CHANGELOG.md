@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ezpm init` adds rules for coding agents to `AGENTS.md` and imports them into `CLAUDE.md`. `--agent-rules` writes only those files, and `--no-agent-rules` skips them.
 - `ezpm hook stop` checks the Luau files an agent changed when it ends its turn and hands new errors back to it. `ezpm init --agent-hook` registers it for Claude Code.
 - `ezpm build` and `ezpm sourcemap` in the interactive menu.
+- `ezpm serve start`, `status` and `stop` run serve in the background, so an agent or script doesn't need to keep a terminal open. `status` also says whether Studio is syncing.
+- `ezpm studio` starts serve, opens a place from the Rojo project's `servePlaceIds` (or a local file with `--file`) in Roblox Studio, and waits for the Rojo plugin to connect.
+- `serve --json` prints `studioConnected` and `studioDisconnected` events.
 
 ### Changed
 

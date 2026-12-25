@@ -1,5 +1,7 @@
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use crate::services::process;
 
 pub fn is_available(port: u16) -> bool {
     [[127, 0, 0, 1], [0, 0, 0, 0]]
@@ -127,22 +129,8 @@ fn parse_tasklist_name(output: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_string())
 }
 
-#[cfg(unix)]
 fn terminate(owner: &PortOwner, force: bool) -> anyhow::Result<()> {
-    use nix::sys::signal::{kill, Signal};
-
-    let signal = if force {
-        Signal::SIGKILL
-    } else {
-        Signal::SIGTERM
-    };
-    kill(nix::unistd::Pid::from_raw(owner.pid as i32), signal)
-        .map_err(|e| anyhow::anyhow!("could not stop {}: {}", owner, e))
-}
-
-#[cfg(windows)]
-fn terminate(owner: &PortOwner, _force: bool) -> anyhow::Result<()> {
-    crate::services::process_manager::taskkill_tree(owner.pid)
+    process::terminate(owner.pid, force)
         .map_err(|e| anyhow::anyhow!("could not stop {}: {}", owner, e))
 }
 
@@ -172,14 +160,7 @@ pub fn kill_owners(owners: &[PortOwner], port: u16) -> anyhow::Result<()> {
 }
 
 fn wait_until_free(port: u16, timeout: Duration) -> bool {
-    let deadline = Instant::now() + timeout;
-    while Instant::now() < deadline {
-        if is_available(port) {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    is_available(port)
+    process::wait_for(timeout, || is_available(port).then_some(())).is_some()
 }
 
 #[cfg(test)]

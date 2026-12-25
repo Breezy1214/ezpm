@@ -87,7 +87,7 @@ pub const CODES: &[CodeInfo] = &[
         code: "tool.missing",
         severity: Severity::Error,
         summary: "a required tool is not installed",
-        explanation: "ezpm runs Rojo, Selene, StyLua, Wally and Rokit as separate programs, and one of them could not be started. Install Rokit, then run `ezpm install` to fetch the tools that `rokit.toml` pins.",
+        explanation: "ezpm runs Rojo, Selene, StyLua, Wally and Rokit as separate programs, and one of them could not be started. Install Rokit, then run `ezpm install` to fetch the tools that `rokit.toml` pins. `ezpm studio` reports this too when it cannot find Roblox Studio; install it, or set `EZPM_STUDIO_PATH`.",
     },
     CodeInfo {
         code: "tool.failed",

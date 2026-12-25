@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, ValueEnum, Default)]
 pub enum ColorArg {
@@ -39,12 +40,34 @@ pub struct Cli {
 pub enum Commands {
     /// Start the development server
     #[command(
-        long_about = "Start require conversion, file watching, sourcemap generation, and Rojo serve."
+        long_about = "Start require conversion, file watching, sourcemap generation, and Rojo serve. Runs until Ctrl-C; `ezpm serve start` runs it in the background instead.",
+        args_conflicts_with_subcommands = true
     )]
     Serve {
+        #[command(subcommand)]
+        command: Option<ServeCommands>,
+
         /// Override the Rojo serve port for this session
         #[arg(long, short = 'p')]
         port: Option<u16>,
+    },
+
+    /// Start serve in the background and open the project's place in Roblox Studio
+    #[command(
+        long_about = "Start `ezpm serve` in the background if it isn't running, open Roblox Studio, and wait for the Rojo plugin to connect.\n\nOpens the place in the Rojo project's servePlaceIds, or a local file with --file."
+    )]
+    Studio {
+        /// Place ID to open, when servePlaceIds lists several
+        #[arg(long)]
+        place: Option<u64>,
+
+        /// Open a local place file (.rbxl, .rbxlx) instead
+        #[arg(long, conflicts_with = "place")]
+        file: Option<PathBuf>,
+
+        /// Seconds to wait for the Rojo plugin to connect
+        #[arg(long, default_value_t = 60)]
+        wait: u32,
     },
 
     /// Initialize a new project or adopt an existing Rojo project
@@ -157,6 +180,22 @@ pub enum Commands {
         #[command(subcommand)]
         subcommand: Option<AliasCommands>,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ServeCommands {
+    /// Start serve in the background and return when it is ready
+    Start {
+        /// Override the Rojo serve port for this session
+        #[arg(long, short = 'p')]
+        port: Option<u16>,
+    },
+
+    /// Show whether serve is running for this project and whether Studio is connected
+    Status,
+
+    /// Stop this project's serve, whether it runs in the background or in a terminal
+    Stop,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum, Default)]
