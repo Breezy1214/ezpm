@@ -224,11 +224,11 @@ Managed through [Rokit](https://github.com/rojo-rbx/rokit). `ezpm serve` bumps a
 
 | Tool | Role | Tested |
 |---|---|---|
-| [Rojo](https://github.com/rojo-rbx/rojo) | Studio sync | 7.7.0 |
+| [Rojo](https://github.com/rojo-rbx/rojo) | Studio sync | 7.8.1 |
 | [Wally](https://github.com/UpliftGames/wally) | Package manager | 0.3.2 |
-| [wally-package-types](https://github.com/JohnnyMorganz/wally-package-types) | Package type re-exports | 1.6.2 |
-| [Selene](https://github.com/Kampfkarren/selene) | Linter | 0.31.0 |
-| [StyLua](https://github.com/JohnnyMorganz/StyLua) | Formatter | 2.5.2 |
+| [wally-package-types](https://github.com/JohnnyMorganz/wally-package-types) | Package type re-exports | 1.7.0 |
+| [Selene](https://github.com/Kampfkarren/selene) | Linter | 0.33.0 |
+| [StyLua](https://github.com/JohnnyMorganz/StyLua) | Formatter | 2.7.0 |
 
 `setup-wally-packages` installs into a temporary directory before updating package files in place, preserving existing directories and unchanged files for Rojo watchers.
 

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-26
+
 ### Added
 
 - `ezpm build` and `ezpm sourcemap` sync `.luaurc`, then run `rojo build` or `rojo sourcemap` on the project with your arguments, and exit with Rojo's code.
@@ -26,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Bundled tool versions: Rojo 7.8.1, wally-package-types 1.7.0, Selene 0.33.0 and StyLua 2.7.0. `ezpm serve` updates older pins in `rokit.toml` to these.
 - Exit codes are 0 for done, 1 for project or tool errors, and 2 for a wrong command line. `serve` exits 130 on Ctrl-C, 143 on SIGTERM and 129 when the terminal closes, instead of 0.
 - Unknown keys in `ezpm.toml` suggest the closest known key.
 - `check --json` adds the line of each violating require, a `feature_violations` array and a `diagnostics` array. Existing fields are unchanged.
@@ -77,7 +80,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `[rojo] project` selects which Rojo project ezpm uses. The Rojo sourcemap decides where each file lands.
 
-[Unreleased]: https://github.com/Breezy1214/ezpm/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/Breezy1214/ezpm/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/Breezy1214/ezpm/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/Breezy1214/ezpm/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/Breezy1214/ezpm/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Breezy1214/ezpm/releases/tag/v0.3.0
