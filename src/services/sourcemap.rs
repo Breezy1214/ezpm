@@ -73,8 +73,12 @@ pub struct SourcemapIndex {
 
 impl SourcemapIndex {
     pub fn parse(project_dir: &Path, contents: &[u8]) -> Result<Self> {
-        let root: SourcemapNode =
+        let root: Option<SourcemapNode> =
             serde_json::from_slice(contents).context("Rojo emitted an invalid sourcemap")?;
+        // Rojo prints `null` for a project without scripts.
+        let Some(root) = root else {
+            return Ok(Self::default());
+        };
         anyhow::ensure!(
             root.class_name == "DataModel",
             "Rojo project root is {}; an absolute @game path requires a DataModel project",
@@ -311,6 +315,12 @@ mod tests {
                 class_name: "Script".to_string(),
             })
         );
+    }
+
+    #[test]
+    fn a_project_without_scripts_has_an_empty_index() {
+        let index = SourcemapIndex::parse(Path::new("."), b"null").unwrap();
+        assert!(index.source_files().is_empty());
     }
 
     #[test]

@@ -251,9 +251,9 @@ An agent can still forget to run the checks, so `ezpm hook stop` runs them on th
 
 ### Working in Studio without touching it
 
-`ezpm serve start` runs serve in the background and returns once Rojo answers. `ezpm serve status` says whether it is running and whether Studio is syncing, and `ezpm serve stop` stops it. Its state and log are in `.ezpm/`, which ignores itself in git.
+`ezpm serve start` runs serve in the background and returns once Rojo answers. `ezpm serve status` says whether it is running, whether Rojo answers and whether Studio is syncing, and `ezpm serve stop` stops it. Its state and log are in `.ezpm/`, which ignores itself in git.
 
-`ezpm studio` does it all: it starts serve if needed, opens your place in Studio, and waits for the Rojo plugin to connect. It opens only places listed in the Rojo project file, because Rojo refuses to sync into any other place:
+`ezpm studio` does it all: it starts serve if needed, opens your place in Studio, and waits for the Rojo plugin to connect. If a Studio window is already syncing the project, it opens nothing. It opens only places listed in the Rojo project file, because Rojo refuses to sync into any other place:
 
 ```json
 { "name": "my-game", "servePlaceIds": [1234567890], "tree": {} }

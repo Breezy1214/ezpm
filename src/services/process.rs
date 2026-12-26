@@ -5,7 +5,29 @@ use std::time::{Duration, Instant};
 #[cfg(unix)]
 pub fn spawn_detached(command: &mut Command) -> io::Result<Child> {
     use std::os::unix::process::CommandExt;
+    keep_inherited_files_out_of_children();
     command.process_group(0).spawn()
+}
+
+/// Our caller may have leaked a pipe into us by starting several commands at once. A child that
+/// outlives us would hold it open, and its reader would wait forever.
+#[cfg(unix)]
+fn keep_inherited_files_out_of_children() {
+    use nix::fcntl::{fcntl, FcntlArg, FdFlag};
+    use std::os::fd::BorrowedFd;
+
+    let Ok(open_files) = std::fs::read_dir("/dev/fd") else {
+        return;
+    };
+    for fd in open_files
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str()?.parse::<i32>().ok())
+        .filter(|fd| *fd > 2)
+    {
+        // SAFETY: borrowed only for this call, which just fails if the file is closed by now.
+        let fd = unsafe { BorrowedFd::borrow_raw(fd) };
+        let _ = fcntl(fd, FcntlArg::F_SETFD(FdFlag::FD_CLOEXEC));
+    }
 }
 
 #[cfg(windows)]
@@ -59,7 +81,21 @@ pub fn terminate(pid: u32, force: bool) -> anyhow::Result<()> {
 /// Always forces: Windows can't ask another console's program to stop.
 #[cfg(windows)]
 pub fn terminate(pid: u32, _force: bool) -> anyhow::Result<()> {
-    crate::services::process_manager::taskkill_tree(pid)
+    taskkill_tree(pid)
+}
+
+#[cfg(windows)]
+pub fn taskkill_tree(pid: u32) -> anyhow::Result<()> {
+    let output = Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdin(std::process::Stdio::null())
+        .output()?;
+    anyhow::ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    Ok(())
 }
 
 pub fn wait_for<T>(timeout: Duration, mut check: impl FnMut() -> Option<T>) -> Option<T> {

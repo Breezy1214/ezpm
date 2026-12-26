@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `serve` starts in a project that has no scripts yet, instead of failing with "Rojo emitted an invalid sourcemap".
 - `serve` notices when Rojo exits on its own and restarts it once, and a panic no longer leaves Rojo running.
 - `serve` no longer stops on a watcher error, drops changes when a sourcemap refresh fails, or rewrites requires project-wide when an unrelated file is deleted and another created.
 - `check` follows `@game/...` requires, so it no longer passes with zero edges after `fix-requires` has run. It ignores commented-out requires and reports self-requires as cycles.

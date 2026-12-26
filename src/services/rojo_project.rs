@@ -1,6 +1,7 @@
+use anyhow::{Context, Result};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::config::{normalize_relative, EzpmConfig};
 
@@ -22,6 +23,17 @@ impl RojoProjectSettings {
                 .into(),
         }
     }
+}
+
+pub fn serve_place_ids(project: &Path) -> Result<Vec<u64>> {
+    let contents = std::fs::read_to_string(project)
+        .with_context(|| format!("could not read {}", project.display()))?;
+    let json: Value = serde_json::from_str(&contents)
+        .with_context(|| format!("{} is not plain JSON", project.display()))?;
+    Ok(json["servePlaceIds"]
+        .as_array()
+        .map(|ids| ids.iter().filter_map(Value::as_u64).collect())
+        .unwrap_or_default())
 }
 
 fn generated_instance_path(alias_name: &str) -> Vec<&str> {

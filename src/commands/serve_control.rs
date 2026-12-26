@@ -14,7 +14,7 @@ use crate::services::{
 
 /// Long enough for a first `rokit install`.
 const START_TIMEOUT: Duration = Duration::from_secs(180);
-const ROJO_TIMEOUT: Duration = Duration::from_secs(10);
+const ROJO_START_TIMEOUT: Duration = Duration::from_secs(10);
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct Running {
@@ -26,9 +26,8 @@ pub struct Running {
 
 impl Running {
     pub fn document(&self) -> Value {
-        let mut document = document(&self.state);
+        let mut document = document(&self.state, self.rojo_answers);
         document["started"] = self.started.into();
-        document["rojo_answers"] = self.rojo_answers.into();
         document
     }
 }
@@ -55,11 +54,13 @@ pub fn status() -> Result<()> {
         report_not_running(json!({ "running": false }));
         return Ok(());
     };
+    let rojo_answers = rojo_answers(state.port, Duration::ZERO);
     if output::is_json() {
-        output::document(&document(&state));
+        output::document(&document(&state, rojo_answers));
         return Ok(());
     }
     output::success(&describe(&state));
+    warn_unless_answering(&state, rojo_answers);
     output::info(describe_connection(state.studio_connected));
     print_log(&state);
     Ok(())
@@ -96,24 +97,38 @@ pub fn stop() -> Result<()> {
 }
 
 pub fn ensure_running(project_dir: &Path, port: Option<u16>) -> Result<Running> {
-    let (state, started) = match serve_state::running(project_dir) {
+    let found = serve_state::running(project_dir);
+    let rojo_timeout = if found.as_ref().is_some_and(|state| state.ready) {
+        Duration::from_secs(1)
+    } else {
+        ROJO_START_TIMEOUT
+    };
+    let (state, started) = match found {
         Some(state) => (join(project_dir, state, port)?, false),
-        None => (launch(project_dir, port)?, true),
+        None => launch(project_dir, port)?,
     };
 
-    let address = ([127, 0, 0, 1], state.port).into();
-    let rojo_answers = wait_for(ROJO_TIMEOUT, || {
-        TcpStream::connect_timeout(&address, Duration::from_secs(1)).ok()
-    })
-    .is_some();
-    if !rojo_answers {
-        output::warn(&format!("Rojo doesn't answer on 127.0.0.1:{}", state.port));
-    }
+    let rojo_answers = rojo_answers(state.port, rojo_timeout);
+    warn_unless_answering(&state, rojo_answers);
     Ok(Running {
         state,
         started,
         rojo_answers,
     })
+}
+
+fn rojo_answers(port: u16, timeout: Duration) -> bool {
+    let address = ([127, 0, 0, 1], port).into();
+    wait_for(timeout, || {
+        TcpStream::connect_timeout(&address, Duration::from_secs(1)).ok()
+    })
+    .is_some()
+}
+
+fn warn_unless_answering(state: &ServeState, rojo_answers: bool) {
+    if !rojo_answers {
+        output::warn(&format!("Rojo doesn't answer on 127.0.0.1:{}", state.port));
+    }
 }
 
 fn join(project_dir: &Path, found: ServeState, port: Option<u16>) -> Result<ServeState> {
@@ -140,7 +155,7 @@ fn join(project_dir: &Path, found: ServeState, port: Option<u16>) -> Result<Serv
     }
 }
 
-fn launch(project_dir: &Path, port: Option<u16>) -> Result<ServeState> {
+fn launch(project_dir: &Path, port: Option<u16>) -> Result<(ServeState, bool)> {
     let mut child = spawn_serve(project_dir, port)?;
     let pid = child.id();
     let outcome = wait_for(START_TIMEOUT, || {
@@ -150,8 +165,12 @@ fn launch(project_dir: &Path, port: Option<u16>) -> Result<ServeState> {
         (ready.is_some() || exited).then_some(ready)
     });
     match outcome {
-        Some(Some(state)) => Ok(state),
-        Some(None) => Err(start_error(project_dir).into()),
+        Some(Some(state)) => Ok((state, true)),
+        // It also exits when another `serve start` got there first.
+        Some(None) => match serve_state::running(project_dir) {
+            Some(state) => Ok((join(project_dir, state, port)?, false)),
+            None => Err(start_error(project_dir).into()),
+        },
         None => {
             let _ = process::terminate(pid, false);
             Err(not_ready().with_hint(log_hint(project_dir)).into())
@@ -169,14 +188,18 @@ fn not_ready() -> EzpmError {
 fn spawn_serve(project_dir: &Path, port: Option<u16>) -> Result<Child> {
     serve_state::create_dir(project_dir).context("could not create .ezpm/")?;
     let log_path = serve_state::log_path(project_dir);
-    let log = std::fs::File::create(&log_path)
-        .with_context(|| format!("could not create {}", log_path.display()))?;
+    std::fs::write(&log_path, "")
+        .with_context(|| format!("could not write {}", log_path.display()))?;
+    // Appending keeps two serves starting at once from overwriting each other's lines.
+    let log = std::fs::File::options()
+        .append(true)
+        .open(&log_path)
+        .with_context(|| format!("could not open {}", log_path.display()))?;
 
     let mut command = Command::new(std::env::current_exe()?);
     command
-        .args(["--json", "serve"])
+        .args(["--json", "serve", "--background"])
         .current_dir(project_dir)
-        .env(serve_state::LOG_ENV, &log_path)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);
@@ -205,7 +228,7 @@ fn log_hint(project_dir: &Path) -> String {
     format!("see {}", serve_state::log_path(project_dir).display())
 }
 
-fn current_dir() -> Result<PathBuf> {
+pub fn current_dir() -> Result<PathBuf> {
     std::env::current_dir().context("could not determine current directory")
 }
 
@@ -239,8 +262,9 @@ fn print_log(state: &ServeState) {
     }
 }
 
-fn document(state: &ServeState) -> Value {
+fn document(state: &ServeState, rojo_answers: bool) -> Value {
     let mut document = json!(state);
     document["running"] = true.into();
+    document["rojo_answers"] = rojo_answers.into();
     document
 }

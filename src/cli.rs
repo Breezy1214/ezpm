@@ -50,6 +50,9 @@ pub enum Commands {
         /// Override the Rojo serve port for this session
         #[arg(long, short = 'p')]
         port: Option<u16>,
+
+        #[arg(long, hide = true)]
+        background: bool,
     },
 
     /// Start serve in the background and open the project's place in Roblox Studio
@@ -65,9 +68,9 @@ pub enum Commands {
         #[arg(long, conflicts_with = "place")]
         file: Option<PathBuf>,
 
-        /// Seconds to wait for the Rojo plugin to connect
-        #[arg(long, default_value_t = 60)]
-        wait: u32,
+        /// Seconds to wait for the Rojo plugin to connect [default: 60, or 0 with --file, which never connects by itself]
+        #[arg(long)]
+        wait: Option<u32>,
     },
 
     /// Initialize a new project or adopt an existing Rojo project

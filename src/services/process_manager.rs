@@ -8,6 +8,8 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use crate::output;
+#[cfg(windows)]
+use crate::services::process;
 
 #[derive(Debug)]
 pub enum ProcessEvent {
@@ -15,38 +17,12 @@ pub enum ProcessEvent {
     SyncSession { open: bool },
 }
 
-#[cfg(windows)]
-pub(crate) fn taskkill_tree(pid: u32) -> Result<()> {
-    let output = std::process::Command::new("taskkill")
-        .args(["/PID", &pid.to_string(), "/T", "/F"])
-        .stdin(Stdio::null())
-        .output()?;
-    anyhow::ensure!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr).trim()
-    );
-    Ok(())
+pub struct ForwardedLine {
+    pub event: Option<ProcessEvent>,
+    pub show: bool,
 }
 
-/// Rojo only logs sync sessions at debug level. An open connection to its port proves nothing:
-/// the plugin also asks an idle server for its name, and keeps the connection open.
-const ROJO_LOG: &str = "info,rbx_cookie=off,librojo::web::api=debug";
-
-fn sync_session_change(line: &str) -> Option<bool> {
-    if line.contains("WebSocket subscription established") {
-        return Some(true);
-    }
-    [
-        "WebSocket subscription closed by client",
-        "closing WebSocket subscription",
-        "WebSocket stream ended",
-        "WebSocket error",
-    ]
-    .iter()
-    .any(|closed| line.contains(closed))
-    .then_some(false)
-}
+type ReadLine = fn(&str) -> ForwardedLine;
 
 struct ManagedProcess {
     pgid: u32,
@@ -69,7 +45,13 @@ impl ProcessManager {
         (manager, status_rx)
     }
 
-    pub async fn spawn(&mut self, name: &str, cmd: &str, args: &[&str]) -> Result<()> {
+    /// `read_line` is only called when output is forwarded, which is in JSON mode.
+    pub async fn spawn(
+        &mut self,
+        name: &str,
+        mut command: tokio::process::Command,
+        read_line: ReadLine,
+    ) -> Result<()> {
         self.kill(name).await;
 
         let forward = output::is_json();
@@ -78,16 +60,11 @@ impl ProcessManager {
         } else {
             (Stdio::inherit(), Stdio::inherit(), Stdio::inherit())
         };
-        let mut command = tokio::process::Command::new(cmd);
         command
-            .args(args)
             .stdin(stdin)
             .stdout(stdout)
             .stderr(stderr)
             .kill_on_drop(true);
-        if forward {
-            command.env("RUST_LOG", ROJO_LOG);
-        }
 
         #[cfg(unix)]
         command.process_group(0);
@@ -100,6 +77,7 @@ impl ProcessManager {
                     "stdout",
                     stdout,
                     self.status_tx.clone(),
+                    read_line,
                 ));
             }
             if let Some(stderr) = child.stderr.take() {
@@ -108,6 +86,7 @@ impl ProcessManager {
                     "stderr",
                     stderr,
                     self.status_tx.clone(),
+                    read_line,
                 ));
             }
         }
@@ -159,6 +138,7 @@ async fn forward_lines(
     stream: &'static str,
     reader: impl tokio::io::AsyncRead + Unpin,
     status_tx: mpsc::Sender<ProcessEvent>,
+    read_line: ReadLine,
 ) {
     use tokio::io::AsyncBufReadExt;
     // Not `lines()`: it stops at invalid UTF-8, and Rojo would then write to a closed pipe.
@@ -171,10 +151,11 @@ async fn forward_lines(
             Ok(_) => {
                 let line = String::from_utf8_lossy(&buffer);
                 let line = line.trim_end_matches(['\n', '\r']);
-                if let Some(open) = sync_session_change(line) {
-                    let _ = status_tx.send(ProcessEvent::SyncSession { open }).await;
+                let ForwardedLine { event, show } = read_line(line);
+                if let Some(event) = event {
+                    let _ = status_tx.send(event).await;
                 }
-                if !line.starts_with("[DEBUG") {
+                if show {
                     output::event(&name, serde_json::json!({ "stream": stream, "line": line }));
                 }
             }
@@ -229,7 +210,7 @@ async fn shutdown(name: &str, pgid: u32, child: &mut tokio::process::Child) {
     #[cfg(windows)]
     {
         let _ = name;
-        if taskkill_tree(pgid).is_err() {
+        if process::taskkill_tree(pgid).is_err() {
             let _ = child.start_kill();
         }
         let _ = child.wait().await;
@@ -260,31 +241,8 @@ impl Drop for ProcessManager {
                 );
             }
             #[cfg(windows)]
-            let _ = taskkill_tree(proc.pgid);
+            let _ = process::taskkill_tree(proc.pgid);
         }
-    }
-}
-
-#[cfg(test)]
-mod log_tests {
-    use super::sync_session_change;
-
-    #[test]
-    fn reads_sync_sessions_from_rojo_logs() {
-        let opened = "[DEBUG] WebSocket subscription established for session 5f1c";
-        assert_eq!(sync_session_change(opened), Some(true));
-        for closed in [
-            "[DEBUG] WebSocket subscription closed by client",
-            "[DEBUG] Message queue disconnected; closing WebSocket subscription",
-            "[DEBUG] WebSocket stream ended",
-            "[ERROR] WebSocket error: Connection reset without closing handshake",
-        ] {
-            assert_eq!(sync_session_change(closed), Some(false), "{closed}");
-        }
-        assert_eq!(
-            sync_session_change("[DEBUG] Sending batch of messages over WebSocket subscription"),
-            None
-        );
     }
 }
 
@@ -292,10 +250,23 @@ mod log_tests {
 mod tests {
     use super::*;
 
+    fn sh(script: &str) -> tokio::process::Command {
+        let mut command = tokio::process::Command::new("sh");
+        command.args(["-c", script]);
+        command
+    }
+
+    fn show(_: &str) -> ForwardedLine {
+        ForwardedLine {
+            event: None,
+            show: true,
+        }
+    }
+
     #[tokio::test]
     async fn reports_unexpected_exit() {
         let (mut pm, mut rx) = ProcessManager::new();
-        pm.spawn("short", "sh", &["-c", "exit 3"]).await.unwrap();
+        pm.spawn("short", sh("exit 3"), show).await.unwrap();
 
         let event = tokio::time::timeout(Duration::from_secs(5), rx.recv())
             .await
@@ -310,7 +281,7 @@ mod tests {
     #[tokio::test]
     async fn deliberate_kill_is_silent_and_reaps_the_child() {
         let (mut pm, mut rx) = ProcessManager::new();
-        pm.spawn("long", "sleep", &["30"]).await.unwrap();
+        pm.spawn("long", sh("sleep 30"), show).await.unwrap();
 
         tokio::time::timeout(Duration::from_secs(5), pm.kill("long"))
             .await

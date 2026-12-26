@@ -6,9 +6,7 @@ use std::time::Duration;
 
 use crate::output;
 
-pub const LOG_ENV: &str = "EZPM_SERVE_LOG";
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServeState {
     pub pid: u32,
     pub port: u16,
@@ -16,7 +14,8 @@ pub struct ServeState {
     pub ready: bool,
     /// `None` when serve runs in a terminal, where Rojo's output isn't read.
     pub studio_connected: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    /// Set for a serve in the background.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub log: Option<PathBuf>,
 }
 
@@ -55,12 +54,13 @@ pub struct ServeLock {
 impl ServeLock {
     pub fn acquire(project_dir: &Path) -> io::Result<Option<Self>> {
         create_dir(project_dir)?;
-        let file = File::create(lock_path(project_dir))?;
+        let file = File::options()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(lock_path(project_dir))?;
         // `running` holds the lock for an instant while it looks, so one refusal proves nothing.
-        for attempt in 0..5 {
-            if attempt > 0 {
-                std::thread::sleep(Duration::from_millis(50));
-            }
+        for _ in 0..5 {
             match file.try_lock() {
                 Ok(()) => {
                     let state_path = state_path(project_dir);
@@ -70,7 +70,9 @@ impl ServeLock {
                         state_path,
                     }));
                 }
-                Err(std::fs::TryLockError::WouldBlock) => {}
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
                 Err(std::fs::TryLockError::Error(error)) => return Err(error),
             }
         }
@@ -96,9 +98,12 @@ pub struct Reporter {
 }
 
 impl Reporter {
-    pub fn new(project_dir: &Path, port: u16, project: PathBuf) -> Self {
+    pub fn new(project_dir: &Path, state: ServeState) -> anyhow::Result<Self> {
         let lock = match ServeLock::acquire(project_dir) {
             Ok(Some(lock)) => Some(lock),
+            Ok(None) if state.log.is_some() => {
+                anyhow::bail!("another ezpm serve is already running for this project")
+            }
             Ok(None) => {
                 output::warn("Another ezpm serve is already running for this project");
                 None
@@ -110,18 +115,11 @@ impl Reporter {
         };
         let reporter = Self {
             lock,
-            state: ServeState {
-                pid: std::process::id(),
-                port,
-                project,
-                ready: false,
-                studio_connected: output::is_json().then_some(false),
-                log: std::env::var_os(LOG_ENV).map(PathBuf::from),
-            },
+            state,
             sync_sessions: 0,
         };
         reporter.publish();
-        reporter
+        Ok(reporter)
     }
 
     pub fn ready(&mut self) {
@@ -178,10 +176,7 @@ fn is_locked(project_dir: &Path) -> bool {
 
 pub fn running(project_dir: &Path) -> Option<ServeState> {
     // A locked but unreadable state is being written right now.
-    for attempt in 0..5 {
-        if attempt > 0 {
-            std::thread::sleep(Duration::from_millis(20));
-        }
+    for _ in 0..5 {
         if !is_locked(project_dir) {
             return None;
         }
@@ -191,6 +186,7 @@ pub fn running(project_dir: &Path) -> Option<ServeState> {
         if state.is_some() {
             return state;
         }
+        std::thread::sleep(Duration::from_millis(20));
     }
     None
 }
@@ -227,8 +223,7 @@ mod tests {
     #[test]
     fn studio_stays_connected_until_its_last_session_ends() {
         let dir = tempfile::TempDir::new().unwrap();
-        let mut reporter = Reporter::new(dir.path(), 34872, "default.project.json".into());
-        reporter.state.studio_connected = Some(false);
+        let mut reporter = Reporter::new(dir.path(), state()).unwrap();
         let connected = || running(dir.path()).unwrap().studio_connected;
 
         reporter.sync_session(true);
@@ -246,7 +241,11 @@ mod tests {
     #[test]
     fn a_serve_in_a_terminal_never_claims_to_know_about_studio() {
         let dir = tempfile::TempDir::new().unwrap();
-        let mut reporter = Reporter::new(dir.path(), 34872, "default.project.json".into());
+        let unknown = ServeState {
+            studio_connected: None,
+            ..state()
+        };
+        let mut reporter = Reporter::new(dir.path(), unknown).unwrap();
 
         reporter.sync_sessions_ended();
         assert_eq!(running(dir.path()).unwrap().studio_connected, None);

@@ -11,6 +11,7 @@ pub mod process;
 pub mod process_manager;
 pub mod require_fixer;
 pub mod rojo_project;
+pub mod rojo_serve;
 pub mod selene;
 pub mod serve_state;
 pub mod sourcemap;
