@@ -45,7 +45,6 @@ pub fn alias_menu() -> Result<()> {
     Ok(())
 }
 
-/// `Shared`, `@Shared` → `Shared`. Names become `@Name/...` requires, so no spaces or slashes.
 pub fn normalize_alias_name(raw: &str) -> Result<String, EzpmError> {
     let name = raw.trim().trim_start_matches('@');
     if name.is_empty() {
@@ -59,7 +58,6 @@ pub fn normalize_alias_name(raw: &str) -> Result<String, EzpmError> {
     Ok(name.to_string())
 }
 
-/// `src\shared`, `./src/shared` → `src/shared/`.
 pub fn normalize_alias_path(raw: &str) -> Result<String, EzpmError> {
     let path = config::normalize_relative(raw);
     if path.is_empty() {

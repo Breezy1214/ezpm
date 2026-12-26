@@ -48,6 +48,9 @@ If `init` fails or you cancel it part-way through, it puts every file and folder
 ```
 ezpm                                 Interactive menu (arrow-key navigation)
 ezpm serve [-p <port>]               Watch + transform + Rojo live sync
+ezpm serve start | status | stop     The same, in the background
+ezpm studio [--place <id> | --file <path>]
+                                     Serve, open Roblox Studio, wait for Rojo to connect
 ezpm init [--dry-run]                Create or adopt a project
 ezpm check [PATHS]                   Dependency analysis (cycles, layer and feature rules, unused modules)
 ezpm fix-requires [--check|--dry-run] [PATHS]
@@ -79,7 +82,7 @@ Global flags: `--json`, `--verbose`, `--quiet`, `--color <auto|always|never>`.
 
 `build` and `sourcemap` exit with Rojo's own code.
 
-With `--json`, every command prints one JSON document on one line of stdout and nothing else. A failure before a command has anything to show prints `{"error": {"kind", "message", "hint"}}`, plus `code` (`tool.missing`, `tool.failed`) when a tool is at fault. A wrong command line under `--json` is such an error too, and `ezpm.toml` warnings are added to the document's `diagnostics` array. `serve --json` instead prints one event per line: `ready`, `synced`, `rebuilt`, `fixFailed`, `sourcemapFailed`, `configReloaded`, `rojoRestarted`, `rojoCrashed`, `watcherError`, `stopped`, and `rojo` for each line Rojo prints.
+With `--json`, every command prints one JSON document on one line of stdout and nothing else. A failure before a command has anything to show prints `{"error": {"kind", "message", "hint"}}`, plus `code` (`tool.missing`, `tool.failed`) when a tool is at fault. A wrong command line under `--json` is such an error too, and `ezpm.toml` warnings are added to the document's `diagnostics` array. `serve --json` instead prints one event per line: `ready`, `synced`, `rebuilt`, `fixFailed`, `sourcemapFailed`, `configReloaded`, `rojoRestarted`, `rojoCrashed`, `studioConnected`, `studioDisconnected`, `watcherError`, `stopped`, and `rojo` for each line Rojo prints.
 
 Every problem has a stable code, such as `check.cycle`. Match on the code, not the message. [docs/diagnostics.md](docs/diagnostics.md) lists them all, and `ezpm explain <code>` prints the same text in your terminal. Under GitHub Actions, diagnostics are also written as workflow commands, so they show on the pull request's files:
 
@@ -245,6 +248,23 @@ An agent can still forget to run the checks, so `ezpm hook stop` runs them on th
 | Codex | `.codex/hooks.json` | `Stop` | `ezpm hook stop` |
 | Cursor | `.cursor/hooks.json` | `stop` | `ezpm hook stop --format cursor` |
 | Copilot | `.github/hooks/ezpm.json` | `agentStop` | `ezpm hook stop` |
+
+### Working in Studio without touching it
+
+`ezpm serve start` runs serve in the background and returns once Rojo answers. `ezpm serve status` says whether it is running, whether Rojo answers and whether Studio is syncing, and `ezpm serve stop` stops it. Its state and log are in `.ezpm/`, which ignores itself in git.
+
+`ezpm studio` does it all: it starts serve if needed, opens your place in Studio, and waits for the Rojo plugin to connect. If a Studio window is already syncing the project, it opens nothing. It opens only places listed in the Rojo project file, because Rojo refuses to sync into any other place:
+
+```json
+{ "name": "my-game", "servePlaceIds": [1234567890], "tree": {} }
+```
+
+It uses the normal Rojo plugin, so set this up once:
+
+1. In the plugin's settings, turn on **Auto Reconnect** and set the confirmation behavior to **Unlisted PlaceId**.
+2. Click Connect once in each place. From then on the place connects by itself whenever it opens while serve is running. Rojo forgets places you haven't synced for 150 days.
+
+Set `EZPM_STUDIO_PATH` if it is installed somewhere unusual.
 
 ## Limitations
 

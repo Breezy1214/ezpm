@@ -1,6 +1,7 @@
+use anyhow::{Context, Result};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::config::{normalize_relative, EzpmConfig};
 
@@ -22,6 +23,17 @@ impl RojoProjectSettings {
                 .into(),
         }
     }
+}
+
+pub fn serve_place_ids(project: &Path) -> Result<Vec<u64>> {
+    let contents = std::fs::read_to_string(project)
+        .with_context(|| format!("could not read {}", project.display()))?;
+    let json: Value = serde_json::from_str(&contents)
+        .with_context(|| format!("{} is not plain JSON", project.display()))?;
+    Ok(json["servePlaceIds"]
+        .as_array()
+        .map(|ids| ids.iter().filter_map(Value::as_u64).collect())
+        .unwrap_or_default())
 }
 
 fn generated_instance_path(alias_name: &str) -> Vec<&str> {
@@ -72,9 +84,7 @@ pub fn generate_rojo_project(
         .collect::<Vec<_>>();
     source_aliases.sort_by_key(|(name, ..)| *name);
 
-    // An alias nested inside another (Components inside Shared) would map the same files
-    // twice, which Rojo's sourcemap reports and the require fixer rejects. The outer
-    // mapping already places those files; the inner alias still resolves through it.
+    // Mapping a nested alias too would list its files twice, which the require fixer rejects.
     let mut seen = HashSet::new();
     source_aliases.retain(|(_, _, dir)| seen.insert(dir.clone()));
     for (name, path, dir) in &source_aliases {

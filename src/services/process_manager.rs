@@ -8,25 +8,21 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use crate::output;
+#[cfg(windows)]
+use crate::services::process;
 
 #[derive(Debug)]
 pub enum ProcessEvent {
     Exited { name: String, code: Option<i32> },
+    SyncSession { open: bool },
 }
 
-#[cfg(windows)]
-pub(crate) fn taskkill_tree(pid: u32) -> Result<()> {
-    let output = std::process::Command::new("taskkill")
-        .args(["/PID", &pid.to_string(), "/T", "/F"])
-        .stdin(Stdio::null())
-        .output()?;
-    anyhow::ensure!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr).trim()
-    );
-    Ok(())
+pub struct ForwardedLine {
+    pub event: Option<ProcessEvent>,
+    pub show: bool,
 }
+
+type ReadLine = fn(&str) -> ForwardedLine;
 
 struct ManagedProcess {
     pgid: u32,
@@ -49,19 +45,22 @@ impl ProcessManager {
         (manager, status_rx)
     }
 
-    pub async fn spawn(&mut self, name: &str, cmd: &str, args: &[&str]) -> Result<()> {
+    /// `read_line` is only called when output is forwarded, which is in JSON mode.
+    pub async fn spawn(
+        &mut self,
+        name: &str,
+        mut command: tokio::process::Command,
+        read_line: ReadLine,
+    ) -> Result<()> {
         self.kill(name).await;
 
-        // In JSON mode the child's output is forwarded as events so stdout stays valid JSON.
         let forward = output::is_json();
         let (stdin, stdout, stderr) = if forward {
             (Stdio::null(), Stdio::piped(), Stdio::piped())
         } else {
             (Stdio::inherit(), Stdio::inherit(), Stdio::inherit())
         };
-        let mut command = tokio::process::Command::new(cmd);
         command
-            .args(args)
             .stdin(stdin)
             .stdout(stdout)
             .stderr(stderr)
@@ -73,10 +72,22 @@ impl ProcessManager {
         let mut child = command.spawn()?;
         if forward {
             if let Some(stdout) = child.stdout.take() {
-                tokio::spawn(forward_lines(name.to_string(), "stdout", stdout));
+                tokio::spawn(forward_lines(
+                    name.to_string(),
+                    "stdout",
+                    stdout,
+                    self.status_tx.clone(),
+                    read_line,
+                ));
             }
             if let Some(stderr) = child.stderr.take() {
-                tokio::spawn(forward_lines(name.to_string(), "stderr", stderr));
+                tokio::spawn(forward_lines(
+                    name.to_string(),
+                    "stderr",
+                    stderr,
+                    self.status_tx.clone(),
+                    read_line,
+                ));
             }
         }
         let pgid = child
@@ -126,10 +137,11 @@ async fn forward_lines(
     name: String,
     stream: &'static str,
     reader: impl tokio::io::AsyncRead + Unpin,
+    status_tx: mpsc::Sender<ProcessEvent>,
+    read_line: ReadLine,
 ) {
     use tokio::io::AsyncBufReadExt;
-    // Read bytes, not `lines()`: that stops at the first invalid UTF-8, and Rojo would then fail
-    // writing to a closed pipe.
+    // Not `lines()`: it stops at invalid UTF-8, and Rojo would then write to a closed pipe.
     let mut reader = tokio::io::BufReader::new(reader);
     let mut buffer = Vec::new();
     loop {
@@ -139,7 +151,13 @@ async fn forward_lines(
             Ok(_) => {
                 let line = String::from_utf8_lossy(&buffer);
                 let line = line.trim_end_matches(['\n', '\r']);
-                output::event(&name, serde_json::json!({ "stream": stream, "line": line }));
+                let ForwardedLine { event, show } = read_line(line);
+                if let Some(event) = event {
+                    let _ = status_tx.send(event).await;
+                }
+                if show {
+                    output::event(&name, serde_json::json!({ "stream": stream, "line": line }));
+                }
             }
         }
     }
@@ -192,7 +210,7 @@ async fn shutdown(name: &str, pgid: u32, child: &mut tokio::process::Child) {
     #[cfg(windows)]
     {
         let _ = name;
-        if taskkill_tree(pgid).is_err() {
+        if process::taskkill_tree(pgid).is_err() {
             let _ = child.start_kill();
         }
         let _ = child.wait().await;
@@ -223,7 +241,7 @@ impl Drop for ProcessManager {
                 );
             }
             #[cfg(windows)]
-            let _ = taskkill_tree(proc.pgid);
+            let _ = process::taskkill_tree(proc.pgid);
         }
     }
 }
@@ -232,24 +250,38 @@ impl Drop for ProcessManager {
 mod tests {
     use super::*;
 
+    fn sh(script: &str) -> tokio::process::Command {
+        let mut command = tokio::process::Command::new("sh");
+        command.args(["-c", script]);
+        command
+    }
+
+    fn show(_: &str) -> ForwardedLine {
+        ForwardedLine {
+            event: None,
+            show: true,
+        }
+    }
+
     #[tokio::test]
     async fn reports_unexpected_exit() {
         let (mut pm, mut rx) = ProcessManager::new();
-        pm.spawn("short", "sh", &["-c", "exit 3"]).await.unwrap();
+        pm.spawn("short", sh("exit 3"), show).await.unwrap();
 
         let event = tokio::time::timeout(Duration::from_secs(5), rx.recv())
             .await
             .expect("exit must be reported")
             .expect("channel open");
-        let ProcessEvent::Exited { name, code } = event;
-        assert_eq!(name, "short");
-        assert_eq!(code, Some(3));
+        assert!(matches!(
+            event,
+            ProcessEvent::Exited { name, code: Some(3) } if name == "short"
+        ));
     }
 
     #[tokio::test]
     async fn deliberate_kill_is_silent_and_reaps_the_child() {
         let (mut pm, mut rx) = ProcessManager::new();
-        pm.spawn("long", "sleep", &["30"]).await.unwrap();
+        pm.spawn("long", sh("sleep 30"), show).await.unwrap();
 
         tokio::time::timeout(Duration::from_secs(5), pm.kill("long"))
             .await

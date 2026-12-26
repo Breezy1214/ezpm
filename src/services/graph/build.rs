@@ -18,8 +18,7 @@ pub fn build_graph(
     src_prefix: &str,
     sourcemap: Option<&SourcemapIndex>,
 ) -> Result<DepGraph> {
-    // Rojo's sourcemap paths are canonical; the root must be too, or `@game` requires resolve
-    // to absolute paths that never match a module (Windows 8.3 names, symlinked folders).
+    // Rojo's sourcemap paths are canonical, so `@game` requires only match if the root is too.
     let project_root = &path_filter::absolute(project_root, Path::new("."));
     let src_prefix = normalize_relative(src_prefix);
     let mut graph = DepGraph::new();
@@ -314,7 +313,6 @@ mod tests {
             "local util = require(\"@game/ReplicatedStorage/Shared/util\")\n",
         )
         .unwrap();
-        // Rojo reports canonical paths.
         let sourcemap = SourcemapIndex::from_pairs(&[(
             dunce::canonicalize(p).unwrap().join("src/shared/util.luau"),
             "@game/ReplicatedStorage/Shared/util",

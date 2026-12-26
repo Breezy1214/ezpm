@@ -1,15 +1,10 @@
 use std::fmt;
 
-/// What went wrong, which decides the exit code and the `kind` in a JSON error document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
-    /// The command line is wrong (exit 2).
     Usage,
-    /// The project has errors (exit 1).
     Project,
-    /// An external tool is missing or failed (exit 1).
     Tool,
-    /// The command already printed what went wrong; exit with this code and print nothing more.
     Reported(i32),
 }
 
@@ -18,7 +13,6 @@ pub struct EzpmError {
     pub kind: ErrorKind,
     pub message: String,
     pub hint: Option<String>,
-    /// The diagnostic code (see `diagnostics::CODES`), when one applies.
     pub code: Option<&'static str>,
 }
 
@@ -40,12 +34,10 @@ impl EzpmError {
         Self::new(ErrorKind::Project, message)
     }
 
-    /// A tool that ran and failed (`tool.failed`).
     pub fn tool(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::Tool, message).with_code("tool.failed")
     }
 
-    /// A tool that isn't installed (`tool.missing`).
     pub fn tool_missing(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::Tool, message).with_code("tool.missing")
     }
@@ -55,12 +47,10 @@ impl EzpmError {
         self
     }
 
-    /// A failure the command has already reported (diagnostics, a JSON document, a child's output).
     pub fn reported(message: impl Into<String>, exit_code: i32) -> Self {
         Self::new(ErrorKind::Reported(exit_code), message)
     }
 
-    /// Exit with `exit_code` and print nothing more: the command already said everything.
     pub fn exit(exit_code: i32) -> Self {
         Self::reported(String::new(), exit_code)
     }

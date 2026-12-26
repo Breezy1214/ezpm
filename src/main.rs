@@ -4,9 +4,10 @@ use std::thread;
 use std::time::Duration;
 
 use ezpm::{
-    cli::{AliasCommands, Cli, ColorArg, Commands, HookCommands},
+    cli::{AliasCommands, Cli, ColorArg, Commands, HookCommands, ServeCommands},
     commands::{
-        alias, check, explain, fix_requires, hook, init, install, quality, rojo, serve, where_cmd,
+        alias, check, explain, fix_requires, hook, init, install, quality, rojo, serve,
+        serve_control, studio, where_cmd,
     },
     config,
     diagnostics::{self, Diagnostic},
@@ -47,7 +48,6 @@ fn print_update_notice(notice: &str) {
     output::notice(notice);
 }
 
-/// Parses the command line. Under `--json` a bad command line is a JSON error document too.
 fn parse_cli() -> Cli {
     let error = match Cli::try_parse() {
         Ok(cli) => return cli,
@@ -78,12 +78,23 @@ fn main() {
         }));
         std::process::exit(2);
     }
-    let is_long_running_serve = matches!(&cli.command, Some(Commands::Serve { .. }));
+    let is_long_running_serve = matches!(&cli.command, Some(Commands::Serve { command: None, .. }));
     let is_interactive_menu = cli.command.is_none();
     let is_init = matches!(&cli.command, Some(Commands::Init { .. }));
     // The hook loads the config itself, from the agent's project, and must never fail the agent.
     let is_hook = matches!(&cli.command, Some(Commands::Hook { .. }));
-    let skips_config = is_hook || matches!(&cli.command, Some(Commands::Explain { .. }));
+    // A typo in ezpm.toml must not keep a running serve from being stopped.
+    let skips_config = is_hook
+        || matches!(
+            &cli.command,
+            Some(
+                Commands::Explain { .. }
+                    | Commands::Serve {
+                        command: Some(ServeCommands::Status | ServeCommands::Stop),
+                        ..
+                    }
+            )
+        );
 
     let loaded_config_result = if skips_config {
         Ok((config::EzpmConfig::default(), Vec::new()))
@@ -139,7 +150,7 @@ fn main() {
 
     let check_disabled = effective_quiet
         || cli.json
-        || is_hook
+        || skips_config
         || std::env::var("EZPM_NO_UPDATE_CHECK").is_ok()
         || std::env::var_os("CI").is_some()
         || loaded_config
@@ -267,12 +278,27 @@ fn run_command(
             Some(AliasCommands::Sync) => alias::alias_sync(),
             None => alias::alias_menu(),
         },
-        Some(Commands::Serve { port }) => {
+        Some(Commands::Studio { place, file, wait }) => {
+            studio::run(&loaded_config.unwrap_or_default(), place, file, wait)
+        }
+        Some(Commands::Serve {
+            command: Some(command),
+            ..
+        }) => match command {
+            ServeCommands::Start { port } => serve_control::start(port),
+            ServeCommands::Status => serve_control::status(),
+            ServeCommands::Stop => serve_control::stop(),
+        },
+        Some(Commands::Serve {
+            command: None,
+            port,
+            background,
+        }) => {
             let rt = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()
                 .expect("failed to build tokio runtime");
-            let result = rt.block_on(serve::run(loaded_config, port));
+            let result = rt.block_on(serve::run(loaded_config, port, background));
             // Don't wait on a background selene download after serve has stopped.
             rt.shutdown_timeout(std::time::Duration::from_secs(1));
             result
@@ -280,8 +306,6 @@ fn run_command(
     }
 }
 
-/// Prints a failed command's error (as text, or as a JSON error document) and returns the exit
-/// code: 0 done, 1 project or tool errors, 2 bad usage, 130 interrupted.
 fn report_result(result: anyhow::Result<()>) -> i32 {
     let Err(error) = result else {
         return 0;

@@ -122,7 +122,6 @@ pub fn assert_exit(output: &Output, code: i32) {
     }
 }
 
-/// The single JSON document a `--json` command prints on stdout.
 pub fn json_document(output: &Output) -> serde_json::Value {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let lines: Vec<&str> = stdout

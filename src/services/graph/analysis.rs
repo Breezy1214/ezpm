@@ -83,8 +83,7 @@ pub fn find_cycles(graph: &DepGraph) -> Vec<Cycle> {
         .collect()
 }
 
-/// Tarjan's stack order is not a path; report a real cycle so every printed arrow
-/// in `a -> b -> ... -> a` is an existing edge.
+/// Tarjan's stack order is not a path, so find a cycle whose every arrow is a real edge.
 fn shortest_cycle(graph: &DepGraph, scc: &[usize], start: usize) -> Vec<usize> {
     let members: HashSet<usize> = scc.iter().copied().collect();
     let mut parent: HashMap<usize, usize> = HashMap::new();
@@ -173,8 +172,6 @@ fn classify_layer(path: &str, layers: &[(String, String)]) -> Option<String> {
     None
 }
 
-/// The feature a module belongs to: the first folder under the deepest feature root that holds
-/// it. A file directly under that root belongs to no feature.
 fn feature_of<'a>(path: &'a str, roots: &[String]) -> Option<&'a str> {
     let root = roots
         .iter()
@@ -184,8 +181,6 @@ fn feature_of<'a>(path: &'a str, roots: &[String]) -> Option<&'a str> {
     Some(feature)
 }
 
-/// Requires from one feature into another, unless the target is a shared feature. Features keep
-/// their name across roots, so `server/Shop` may require `shared/Shop`.
 pub fn validate_features(
     graph: &DepGraph,
     roots: &[String],
@@ -252,8 +247,6 @@ pub fn find_unused(graph: &DepGraph, entry_points: &[usize]) -> Vec<String> {
         .collect()
 }
 
-/// Feature-boundary settings: the roots whose folders are features, and the features any
-/// feature may require.
 #[derive(Default)]
 pub struct FeatureRules {
     pub roots: Vec<String>,

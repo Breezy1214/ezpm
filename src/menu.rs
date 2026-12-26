@@ -156,7 +156,7 @@ fn run_command(cmd: &str) -> Result<()> {
                 .enable_all()
                 .build()
                 .context("failed to build tokio runtime")?;
-            rt.block_on(crate::commands::serve::run(Some(cfg), None))
+            rt.block_on(crate::commands::serve::run(Some(cfg), None, false))
         }
         _ => {
             output::warn(&format!("Unknown command: {}", cmd));

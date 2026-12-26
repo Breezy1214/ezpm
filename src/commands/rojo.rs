@@ -24,7 +24,6 @@ impl RojoCommand {
     }
 }
 
-/// Syncs `.luaurc`, then runs `rojo <command> <project> <args...>` and exits with Rojo's code.
 pub fn run(config: &EzpmConfig, command: RojoCommand, args: &[String]) -> Result<()> {
     let before_separator = args.iter().take_while(|arg| *arg != "--");
     if before_separator.into_iter().any(|arg| arg == "--json") {

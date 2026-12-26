@@ -50,8 +50,6 @@ pub fn run_check(config: Option<&EzpmConfig>, paths: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Builds the require graph and runs every check, printing nothing. With `paths`, keeps only
-/// the findings about those files.
 pub fn analyze(
     cfg: &EzpmConfig,
     project_root: &Path,
@@ -87,8 +85,6 @@ pub fn analyze(
     Ok((result, found))
 }
 
-/// Keeps only the findings about the given files: a cycle through one, a violating require
-/// from one, or one that is unused.
 fn retain_about(result: &mut CheckResult, filter: &PathFilter, project_root: &Path) {
     let about = |module: &str| filter.matches(project_root, Path::new(module));
     result

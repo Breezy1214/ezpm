@@ -35,7 +35,6 @@ macro_rules! err {
 
 static OUTPUT_CONFIG: OnceLock<OutputConfig> = OnceLock::new();
 
-/// In JSON mode every human-readable line is suppressed, so stdout carries only JSON.
 pub fn init(verbose: bool, quiet: bool, json: bool, color: ColorChoice) {
     match color {
         ColorChoice::Always => owo_colors::set_override(true),
@@ -155,7 +154,7 @@ pub fn warn(msg: &str) {
     );
 }
 
-/// Diagnostics go to stderr so stdout stays parseable (e.g. `check --json --verbose`).
+/// On stderr, so stdout stays parseable.
 pub fn verbose_line(msg: &str) {
     if !config().verbose {
         return;
@@ -191,8 +190,6 @@ fn attached() -> &'static std::sync::Mutex<Vec<serde_json::Value>> {
     ATTACHED.get_or_init(Default::default)
 }
 
-/// Diagnostics found before the command ran (such as `ezpm.toml` warnings), to be added to the
-/// `diagnostics` array of the next JSON document.
 pub fn attach_diagnostics(diagnostics: &[impl serde::Serialize]) {
     let values = diagnostics
         .iter()
@@ -202,7 +199,6 @@ pub fn attach_diagnostics(diagnostics: &[impl serde::Serialize]) {
     }
 }
 
-/// Prints one JSON document on one line of stdout.
 pub fn document(value: &impl serde::Serialize) {
     let mut value = match serde_json::to_value(value) {
         Ok(value) => value,
@@ -228,14 +224,11 @@ pub fn document(value: &impl serde::Serialize) {
     out!("{}", value);
 }
 
-/// Whether a command may ask the user questions: only on a terminal, and never in JSON mode.
 pub fn can_prompt() -> bool {
     use std::io::IsTerminal;
     !is_json() && std::io::stdin().is_terminal()
 }
 
-/// Prints one `serve --json` event, `{"event": kind, ...fields}`, on one line of stdout.
-/// Does nothing outside JSON mode.
 pub fn event(kind: &str, fields: serde_json::Value) {
     if !is_json() {
         return;

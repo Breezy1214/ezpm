@@ -43,7 +43,6 @@ jobs:
         with:
           cache: true
 
-      # macOS lints the same cfg(unix) code as Linux; Windows covers cfg(windows).
       - name: Clippy
         if: runner.os != 'macOS'
         run: cargo clippy --all-targets --locked -- -D warnings
