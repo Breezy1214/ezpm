@@ -89,7 +89,7 @@ Check that the file exists, that a `$path` in the Rojo project mounts its folder
 
 Error. A tool ezpm runs (Rojo, Selene, StyLua, Wally or Rokit) couldn't be started.
 
-Install [Rokit](https://github.com/rojo-rbx/rokit), then run `ezpm install` to fetch the tools that `rokit.toml` pins.
+Install [Rokit](https://github.com/rojo-rbx/rokit), then run `ezpm install` to fetch the tools that `rokit.toml` pins. `ezpm studio` reports this too when it can't find Roblox Studio; install it, or set `EZPM_STUDIO_PATH`.
 
 ### `tool.failed`
 

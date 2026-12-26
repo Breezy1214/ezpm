@@ -39,11 +39,10 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install Roblox toolchain
-        uses: CompeyDev/setup-rokit@v0.2.1
+        uses: CompeyDev/setup-rokit@v0.2.2
         with:
           cache: true
 
-      # macOS lints the same cfg(unix) code as Linux; Windows covers cfg(windows).
       - name: Clippy
         if: runner.os != 'macOS'
         run: cargo clippy --all-targets --locked -- -D warnings

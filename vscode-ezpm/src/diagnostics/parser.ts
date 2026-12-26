@@ -8,7 +8,6 @@ export interface CheckRuleViolation {
 	from_layer: string;
 	to_layer: string;
 	reason?: string;
-	/** 1-based line of the offending require (ezpm 0.4+). */
 	line?: number;
 }
 

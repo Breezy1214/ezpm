@@ -12,10 +12,8 @@ const ROBLOX_YML_PATH: &str = "roblox.yml";
 const SELENE_CONFIG_PATH: &str = "selene.toml";
 const REGENERATE_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// Generation downloads the Roblox API dump, so skip it without selene.toml or while
-/// roblox.yml is recent. A failed attempt refreshes an existing roblox.yml's timestamp, so
-/// an offline machine does not retry the download on every command; with no roblox.yml
-/// yet, selene has nothing to lint against, so it keeps trying.
+/// Generation downloads the Roblox API dump. A failed attempt still refreshes roblox.yml's
+/// timestamp, so an offline machine doesn't retry on every command.
 pub fn generate_selene_roblox_std() {
     let roblox_yml = Path::new(ROBLOX_YML_PATH);
     if !Path::new(SELENE_CONFIG_PATH).exists() || is_fresh(roblox_yml) {
@@ -72,9 +70,8 @@ fn patch_roblox_yml(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Selene's generated std types `require` as taking a number, which flags string
-/// requires. Widen the argument to `any`, also collapsing the duplicate `require:` key
-/// that older ezpm versions emitted.
+/// Selene types `require` as taking a number, which flags string requires. Older ezpm versions
+/// also wrote the key twice.
 fn patch_require_signature(contents: &str) -> String {
     static REQUIRE_NUMBER: OnceLock<Regex> = OnceLock::new();
     let re = REQUIRE_NUMBER.get_or_init(|| {

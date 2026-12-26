@@ -11,7 +11,6 @@ use crate::{
     services::{path_filter, rojo_project::RojoProjectSettings, sourcemap},
 };
 
-/// Where one path lands; the instance fields are `null` for a path Rojo doesn't sync.
 #[derive(Serialize)]
 struct Entry {
     path: String,
@@ -20,7 +19,6 @@ struct Entry {
     require: Option<String>,
 }
 
-/// Prints where each file lands in the game and the require that reaches it.
 pub fn run(config: &EzpmConfig, paths: &[String]) -> Result<()> {
     let project_dir = std::env::current_dir().context("could not determine current directory")?;
     let rojo = RojoProjectSettings::from_config(config);

@@ -26,11 +26,9 @@ pub struct FileChange {
 pub struct RequireRewrite {
     pub old: String,
     pub new: String,
-    /// 1-based line of the `require` in the original file.
     pub line: usize,
 }
 
-/// Turns ascending byte offsets into 1-based line numbers, scanning each byte once.
 pub struct LineCounter<'a> {
     content: &'a str,
     offset: usize,
@@ -46,7 +44,7 @@ impl<'a> LineCounter<'a> {
         }
     }
 
-    /// The line `offset` is on; offsets must not decrease between calls.
+    /// Offsets must not decrease between calls.
     pub fn line_at(&mut self, offset: usize) -> usize {
         self.line += self.content[self.offset..offset].matches('\n').count();
         self.offset = offset;
@@ -57,8 +55,7 @@ impl<'a> LineCounter<'a> {
 #[derive(Clone)]
 pub struct FixContext {
     alias_paths: HashMap<String, String>,
-    /// Only these may be repaired by module name: redirecting e.g. `@Packages/Signal` to a
-    /// local `Signal` module would hijack the require.
+    /// Repairing `@Packages/Signal` by name would hijack it to a local `Signal` module.
     managed_aliases: HashSet<String>,
     project_root: PathBuf,
     source_root: String,
@@ -69,7 +66,6 @@ pub struct FixContext {
 pub struct ModuleIndex {
     files: Vec<PathBuf>,
     by_name: HashMap<String, Vec<usize>>,
-    /// Names `find_unique` found several modules for since the last `take_ambiguous`.
     ambiguous: Mutex<Vec<(String, Vec<PathBuf>)>>,
 }
 
@@ -207,8 +203,7 @@ impl FixContext {
                     .iter()
                     .map_while(|file| file.strip_prefix(&dir).ok())
                     .peekable();
-                // A Wally package folder is mapped too, but a missing package must not
-                // fall back to a same-named local module.
+                // A missing package must not fall back to a same-named local module.
                 mapped.peek().is_some() && mapped.all(|relative| !is_wally_index_path(relative))
             })
             .map(|(alias, _)| alias.clone())
@@ -270,25 +265,20 @@ impl FixContext {
     }
 }
 
-/// A bare `require("name")` that matches several modules, so nothing can be rewritten safely.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ambiguity {
     pub name: String,
     pub candidates: Vec<PathBuf>,
-    /// The file with the require, and the require's 1-based line.
     pub file: PathBuf,
     pub line: usize,
 }
 
-/// What scanning one file found: its rewritten content (if anything changed), the rewrites, and
-/// the requires that could not be rewritten because their name is ambiguous.
 struct FileScan {
     content: Option<String>,
     rewrites: Vec<RequireRewrite>,
     ambiguities: Vec<Ambiguity>,
 }
 
-/// Every rewrite `fix-requires` would make, computed without writing anything.
 #[derive(Debug, Default)]
 pub struct FixPlan {
     pub total_files_scanned: usize,
@@ -333,7 +323,6 @@ pub fn fix_requires_with_context(ctx: &FixContext) -> Result<FixResult> {
     apply_plan(plan)
 }
 
-/// Writes every pending rewrite of a plan that has no ambiguities.
 pub fn apply_plan(plan: FixPlan) -> Result<FixResult> {
     let mut changes = Vec::with_capacity(plan.pending.len());
     for (change, content) in plan.pending {
@@ -423,8 +412,7 @@ fn read_source(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))
 }
 
-/// Source files are rewritten in place rather than via rename: the watcher in `serve`
-/// would otherwise see every fix as a temp-file-to-module rename.
+/// In place, because `serve`'s watcher would see a rename as a moved module.
 fn write_source(path: &Path, contents: &str) -> Result<()> {
     std::fs::write(path, contents).with_context(|| format!("Failed to write {}", path.display()))
 }

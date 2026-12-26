@@ -173,7 +173,7 @@ fn validate_package_target(project_root: &Path, src_prefix: &str, pkg_dir: &str)
         Ok(_) => {}
     }
     safe_package_dir_path(project_root, src_prefix, pkg_dir)?;
-    // Validate the entire target before writing anything, including nested links.
+    // All of it before the first write, so a bad link can't leave a half-updated folder.
     for entry in walkdir::WalkDir::new(&target).follow_links(false) {
         let entry = entry?;
         anyhow::ensure!(

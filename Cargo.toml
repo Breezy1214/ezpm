@@ -1,6 +1,6 @@
 [package]
 name = "ezpm"
-version = "0.3.2"
+version = "0.3.3"
 edition = "2021"
 description = "Roblox project manager"
 license = "MIT"
@@ -34,7 +34,7 @@ notify-debouncer-full = "0.7"
 tempfile = "3"
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.31", features = ["signal"] }
+nix = { version = "0.31", features = ["fs", "signal"] }
 
 [[bench]]
 name = "rust_bench"

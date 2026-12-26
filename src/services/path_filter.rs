@@ -2,14 +2,12 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::error::EzpmError;
 
-/// The files or folders a command was asked to report on. Empty means everything.
 pub struct PathFilter {
     roots: Vec<PathBuf>,
 }
 
 impl PathFilter {
-    /// Fails with a usage error for a path that doesn't exist, so a typo can't make a check
-    /// pass by matching nothing.
+    /// A path that doesn't exist is a usage error, so a typo can't make a check pass.
     pub fn new(project_dir: &Path, paths: &[String]) -> Result<Self, EzpmError> {
         let roots = paths
             .iter()
@@ -29,7 +27,6 @@ impl PathFilter {
         self.roots.is_empty()
     }
 
-    /// Whether `path` (absolute, or relative to `project_dir`) is one of the paths or inside one.
     pub fn matches(&self, project_dir: &Path, path: &Path) -> bool {
         if self.roots.is_empty() {
             return true;
@@ -39,9 +36,8 @@ impl PathFilter {
     }
 }
 
-/// `path` as an absolute, canonical path. A path that doesn't exist yet is resolved through its
-/// nearest existing ancestor, so it shares the form of existing paths (symlinks and Windows
-/// 8.3 short names expanded) and prefix comparisons between the two work.
+/// A missing path is resolved through its nearest existing ancestor, so symlinks and Windows 8.3
+/// names expand the same way as in existing paths and prefix comparisons work.
 pub fn absolute(project_dir: &Path, path: &Path) -> PathBuf {
     let joined = normalize(&if path.is_absolute() {
         path.to_path_buf()
@@ -77,7 +73,6 @@ fn normalize(path: &Path) -> PathBuf {
     normalized
 }
 
-/// `path` relative to `project_dir` with `/` separators, for messages and JSON.
 pub fn display(project_dir: &Path, path: &Path) -> String {
     let project_dir = absolute(project_dir, Path::new("."));
     let path = absolute(&project_dir, path);

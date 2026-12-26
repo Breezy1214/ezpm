@@ -50,8 +50,7 @@ fn aliases_value(aliases: &HashMap<String, String>, lune_version: Option<&str>) 
     Value::Object(aliases_obj)
 }
 
-/// Only `aliases` is owned by ezpm; other keys in an `existing` .luaurc (languageMode,
-/// lint, ...) belong to the user and are kept.
+/// Other keys in an `existing` .luaurc belong to the user and are kept.
 fn render_luaurc(dir: &Path, aliases: &HashMap<String, String>, existing: Option<&str>) -> String {
     let aliases = aliases_value(aliases, get_lune_version_in_dir(dir).as_deref());
     let mut root = existing

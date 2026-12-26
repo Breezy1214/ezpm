@@ -12,7 +12,6 @@ function resolvePath(
 	return vscode.Uri.file(path.join(workspaceFolder.uri.fsPath, modulePath));
 }
 
-/** The require's line when ezpm reports one, else the start of the file. */
 function lineRange(line?: number): vscode.Range {
 	const index = line && line > 0 ? line - 1 : 0;
 	return new vscode.Range(

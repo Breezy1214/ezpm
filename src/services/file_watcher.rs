@@ -75,8 +75,7 @@ impl FileWatcher {
         mpsc::channel(64)
     }
 
-    /// Sends into an existing channel, so a replacement watcher keeps the receiver and
-    /// events queued by the old one are not lost.
+    /// Reuses the channel, so events queued by the old watcher aren't lost.
     pub fn with_sender(
         targets: WatchTargets,
         extra_ignores: &[String],
@@ -214,8 +213,7 @@ impl ClassificationRules {
         }
     }
 
-    /// Ignore patterns apply only below the source root, so a project that itself lives
-    /// under e.g. `~/Packages/` still works.
+    /// The project itself may live under an ignored name, such as `~/Packages/`.
     fn source_relative<'a>(&self, path: &'a Path) -> Option<&'a Path> {
         match &self.source_roots {
             None => Some(path),
@@ -292,8 +290,7 @@ fn classify_events_with_rules(
             let normalized_path = clean_path(path);
 
             if let Some(change) = rules.control_change(&normalized_path) {
-                // inotify reports Rojo opening the project file; treating reads as changes
-                // makes every Rojo restart trigger another one.
+                // inotify also reports reads, and Rojo reading its project file would restart Rojo forever.
                 let changes_contents = !matches!(
                     kind,
                     EventKind::Access(_)

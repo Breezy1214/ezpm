@@ -3,8 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::services::atomic_file;
 
-/// Records every file and folder a multi-step command touches, and puts them back as they were
-/// if the command fails or is cancelled before `commit`.
+/// Dropping it without `commit` puts everything back.
 #[derive(Default)]
 pub struct FileTransaction {
     originals: Vec<(PathBuf, Option<Vec<u8>>)>,
@@ -17,7 +16,6 @@ impl FileTransaction {
         Self::default()
     }
 
-    /// Remembers `path` as it is now, before something changes it.
     pub fn track(&mut self, path: &Path) -> io::Result<()> {
         if self.originals.iter().any(|(tracked, _)| tracked == path) {
             return Ok(());
@@ -39,7 +37,6 @@ impl FileTransaction {
         atomic_file::write(path, contents)
     }
 
-    /// Creates `path` and its missing parents; returns whether anything was created.
     pub fn create_dir_all(&mut self, path: &Path) -> io::Result<bool> {
         let missing: Vec<PathBuf> = path
             .ancestors()

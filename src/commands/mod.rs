@@ -8,4 +8,6 @@ pub mod install;
 pub mod quality;
 pub mod rojo;
 pub mod serve;
+pub mod serve_control;
+pub mod studio;
 pub mod where_cmd;

@@ -10,7 +10,6 @@ pub use crate::services::rojo_project::generate_rojo_project;
 use crate::services::toolchain;
 use crate::services::{agents, atomic_file, config_gen, fs_txn::FileTransaction};
 
-/// What happened to a file, as `init --json` reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Outcome {
@@ -22,11 +21,8 @@ pub enum Outcome {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct InitOptions {
     pub dry_run: bool,
-    /// Add ezpm's rules for coding agents to AGENTS.md (on by default).
     pub agent_rules: bool,
-    /// Write only the agent files, for a project that is already set up.
     pub agent_rules_only: bool,
-    /// Register `ezpm hook stop` as a Claude Code Stop hook.
     pub agent_hook: bool,
 }
 
@@ -64,8 +60,6 @@ pub fn run_init(options: InitOptions) -> Result<()> {
             .into());
     }
 
-    // Everything init writes goes through this, so a failure or Ctrl-C part-way through puts
-    // the folder back as it was.
     let mut txn = FileTransaction::new();
 
     let has_ezpm = Path::new("ezpm.toml").exists();
@@ -460,8 +454,6 @@ fn print_dry_run(discovery: &RojoDiscovery, options: InitOptions) -> Result<()> 
     Ok(())
 }
 
-/// Adds the AGENTS.md rules (and the CLAUDE.md import) and, when asked, the Claude Code Stop
-/// hook. Returns each file with `wrote` or `unchanged`.
 fn write_agent_files(
     txn: &mut FileTransaction,
     rules: bool,
@@ -475,8 +467,7 @@ fn write_agent_files(
             agents::AGENTS_FILE,
             agents::upsert_rules(agents_md.as_deref()),
         ));
-        // CLAUDE.md linked to AGENTS.md already has the rules; importing would rewrite the
-        // shared file without them.
+        // A CLAUDE.md linked to AGENTS.md already has the rules; an import would overwrite them.
         let same_file = matches!(
             (
                 std::fs::canonicalize(agents::AGENTS_FILE),

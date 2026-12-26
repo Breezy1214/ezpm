@@ -22,6 +22,12 @@ After you add, move, rename or delete Luau files, or change their requires, run 
 - Run `ezpm where <path>` to see where a file lands in the game and the exact require for it.
 - Respect the `[[check.forbid]]` layer rules (for example, client never requires server) and, when set, `[check] feature_roots`: a feature requires only itself and the `shared_features`.
 
+### Studio
+
+- Run `ezpm studio` to sync into Roblox Studio. It starts `ezpm serve` in the background, opens the place in `servePlaceIds`, and says whether Studio is `connected`. `ezpm serve status` says so later, and `ezpm serve stop` stops the serve you started. Don't run plain `ezpm serve`: it never returns.
+- Edit files on disk, never scripts in Studio, which Rojo overwrites.
+- If Studio is open but not connected, use Studio's MCP tools to click Connect in the Rojo plugin's window. Before you click Accept, check that the window is this project's place and the listed changes are yours; otherwise ask the user.
+
 ### Setup
 
 - Edit `ezpm.toml`, never `.luaurc`, which ezpm rewrites. Add an alias with `ezpm alias add <Name> <path>`.
@@ -30,8 +36,6 @@ After you add, move, rename or delete Luau files, or change their requires, run 
 <!-- /ezpm -->
 "#;
 
-/// `AGENTS.md` with ezpm's rules block added, or an outdated block replaced in place.
-/// `None` when the file already holds the current block.
 pub fn upsert_rules(existing: Option<&str>) -> Option<String> {
     let Some(existing) = existing else {
         return Some(RULES_BLOCK.to_string());
@@ -56,8 +60,6 @@ pub fn upsert_rules(existing: Option<&str>) -> Option<String> {
     (updated != existing).then_some(updated)
 }
 
-/// `CLAUDE.md` with an `@AGENTS.md` import, so Claude Code reads the rules.
-/// `None` when it already imports them.
 pub fn with_claude_import(existing: Option<&str>) -> Option<String> {
     match existing {
         Some(text) if text.lines().any(|line| line.trim() == "@AGENTS.md") => None,
@@ -69,8 +71,6 @@ pub fn with_claude_import(existing: Option<&str>) -> Option<String> {
     }
 }
 
-/// `.claude/settings.json` with `ezpm hook stop` registered as a Stop hook, keeping every other
-/// setting. `None` when it is already registered.
 pub fn with_claude_stop_hook(existing: Option<&str>) -> Result<Option<String>> {
     let mut settings: Value = match existing {
         Some(text) if !text.trim().is_empty() => {
