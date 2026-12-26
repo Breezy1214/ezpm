@@ -87,7 +87,7 @@ With `--json`, every command prints one JSON document on one line of stdout and 
 Every problem has a stable code, such as `check.cycle`. Match on the code, not the message. [docs/diagnostics.md](docs/diagnostics.md) lists them all, and `ezpm explain <code>` prints the same text in your terminal. Under GitHub Actions, diagnostics are also written as workflow commands, so they show on the pull request's files:
 
 ```yaml
-- uses: CompeyDev/setup-rokit@v0.2.1
+- uses: CompeyDev/setup-rokit@v0.2.2
 - run: ezpm check
 - run: ezpm fix-requires --check
 - run: ezpm build -o game.rbxl
